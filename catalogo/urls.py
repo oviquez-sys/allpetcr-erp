@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_meta, views_promociones, views_redes
+from . import views, views_meta, views_promociones, views_redes, views_web
 
 app_name = "catalogo"
 
@@ -12,6 +12,7 @@ urlpatterns = [
     path("completar/subir/", views.completar_subir, name="completar_subir"),
     path("completar/confirmar/", views.completar_confirmar, name="completar_confirmar"),
     path("sin-ficha/", views.alimentos_sin_ficha, name="sin_ficha"),
+    path("web/", views_web.pagina_web, name="web"),
     path("promociones/", views_promociones.lista, name="promociones"),
     path("promociones/<int:pk>/", views_promociones.detalle, name="promocion"),
     path("promociones/<int:pk>/lista/", views_promociones.lista_para_marcar, name="promocion_lista"),

@@ -154,6 +154,11 @@ class Producto(models.Model):
         "publicar en la página web", default=True,
         help_text="Desmarcado: se vende en caja y sigue en inventario, pero no aparece en el sitio web.",
     )
+    # 30/11/2026 (catalogo/web.py): «revisado» = alguien ya decidió si este
+    # producto se ve en la web; la pantalla no lo vuelve a sugerir como posible
+    # medicamento. La nota dice quién lo decidió o por qué quedó oculto.
+    web_revisado = models.BooleanField("web revisado", default=False)
+    web_nota = models.CharField("nota de la página web", max_length=150, blank=True)
     # Marcador de trabajo para la pantalla de Etiquetas (26/09/2026, a pedido
     # de Oscar): separar "ya tiene su etiqueta física puesta" de "todavía no",
     # mientras se pone al día con las cargas nuevas (ZeeDog, Gosbi). Se pone
@@ -269,6 +274,16 @@ class Producto(models.Model):
             # productos la consulta es una sola y barata.
             usados = set(Producto.objects.values_list("codigo_barras", flat=True))
             self.codigo_barras = siguiente_interno(usados)
+        # Un medicamento nuevo entra SIN publicar (30/11/2026, Guardian): se
+        # vende en la tienda con asesoría. Se publica a mano si se quiere.
+        # `_web_decidido`: quien lo crea ya lo decidió a propósito (la carga
+        # desde Excel con «Sí» escrito en «Publicar en web»).
+        if self._state.adding and self.publicar_web and not getattr(self, "_web_decidido", False):
+            from .web import es_medicamento
+            motivo = es_medicamento(self)
+            if motivo:
+                self.publicar_web = False
+                self.web_nota = f"Entró sin publicar: parece medicamento ({motivo})"[:150]
         super().save(*args, **kwargs)
 
     @property

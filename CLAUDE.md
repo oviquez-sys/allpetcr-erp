@@ -938,6 +938,23 @@ la muestra, no la encuentra, no abre su página ni la deja en el carrito.
   publica, salvo prefijo de `PREFIJOS_SIN_WEB` (entra sin publicar y se avisa);
   existente queda igual. Sí/No explícito SÍ cambia un existente. Pruebas:
   `compras/test_carga_publicar_web.py`.
+- **Página web y medicamentos (30/11/2026)**. Oscar: «se publicaron los
+  Guardian que son medicamentos… necesito que sea más fácil». Docstring de
+  `catalogo/web.py` = reglas. Pantalla `catalogo:web` (/precios/web/,
+  gerente; tarjeta «Página web» en Administración → Herramientas y enlace en
+  Ajustes): interruptor por producto (fetch, sin JS también), buscador,
+  categoría, Se ven / No se ven, casillas para ocultar o mostrar varios. Arriba
+  «Revisá»: lo que `parece_medicamento` y se ve (los `es_medicamento` ya
+  marcados), «Ocultar de la web» o «Se queda en la web» (`web_revisado`).
+  `Producto.web_revisado` / `web_nota` (migración catalogo 0018, que además
+  OCULTÓ los medicamentos publicados con la regla copiada: nombre conocido o
+  Salud + descripción de desparasitante/antipulgas/antidiarreico…). Verificado
+  en allpetcr.com el 30/11: Guardian (HES-UN44-47), Frontline (VTM-9347-50),
+  collares antipulgas, Uniplus, One, Neocan, Neowell; quedan para revisar el
+  champú Mr Dog (Higiene) y suplementos. `Producto.save`: un medicamento NUEVO
+  entra sin publicar (salvo `_web_decidido`, que usa la carga desde Excel con
+  «Sí» escrito; vacío + medicamento → «no» con aviso). Pruebas:
+  `catalogo/test_pagina_web.py`.
 
 ## La manada AllPetcr.com — clientes por QR (13/10/2026)
 

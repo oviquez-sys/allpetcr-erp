@@ -134,6 +134,9 @@ def ajuste_producto(request, producto_id):
         cambio_precio = nuevo_precio != producto.precio_venta
         with transaction.atomic():  # datos y precio se guardan juntos o nada
             form_datos.save()
+            if "publicar_web" in form_datos.changed_data:
+                # Decidido a mano: la pantalla «Página web» ya no lo sugiere.
+                Producto.objects.filter(pk=producto.pk, empresa=producto.empresa_id).update(web_revisado=True)
             if cambio_precio:
                 cambiar_precio(producto=producto, nuevo_precio=nuevo_precio, usuario=request.user,
                                motivo="Cambio desde Ajustes de inventario")

@@ -584,6 +584,7 @@ def revisar(empresa, archivo, *, fotos=None, descuento=Decimal("0")) -> Revision
         # ¿Qué producto es? Primero por SKU, si la fila lo trae: es el código
         # que menos se repite y el que identifica al producto en todo el ERP.
         producto = None
+        revisar_medicamento = False
         if f.sku:
             if f.sku in skus_vistos:
                 f.errores.append(f"El código {f.sku} ya viene en la fila {skus_vistos[f.sku]}: "
@@ -638,6 +639,7 @@ def revisar(empresa, archivo, *, fotos=None, descuento=Decimal("0")) -> Revision
                                     "Para publicarlo ponga «Sí» en «Publicar en web».")
                 else:
                     f.publicar_web = "si"
+                    revisar_medicamento = True   # se decide abajo, ya con la categoría
             if not f.nombre:
                 f.errores.append("No existe un producto con ese código: para crearlo escriba el nombre.")
             if not f.precio_venta:
@@ -651,6 +653,16 @@ def revisar(empresa, archivo, *, fotos=None, descuento=Decimal("0")) -> Revision
             else:
                 f.categoria_id, f.categoria_txt = cat.id, str(cat)
                 categoria = categoria or cat   # en un existente no se cambia (ver `aplicar`)
+        if revisar_medicamento:
+            # 30/11/2026 (catalogo/web.py, caso Guardian): un medicamento nuevo
+            # no se publica solo. Con «Sí» escrito, sí.
+            from catalogo.web import es_medicamento
+            motivo_med = es_medicamento(Producto(nombre=f.nombre or "", descripcion=f.descripcion or "",
+                                                 categoria=categoria))
+            if motivo_med:
+                f.publicar_web = "no"
+                f.avisos.append(f"Parece medicamento ({motivo_med}): se carga SIN publicar en la página web. "
+                                "Para publicarlo ponga «Sí» en «Publicar en web».")
 
         # La foto del .zip: por el SKU o el código de barras de la fila, o
         # por el SKU del producto que se encontró.
@@ -799,12 +811,16 @@ def aplicar(*, empresa, filas: list[dict], proveedor, sucursal, forma_pago, fact
             if f.sku and Producto.objects.filter(sku=f.sku).exists():
                 raise ValidationError(f"Fila {f.numero}: el código {f.sku} ya existe.")
             from .views import _generar_sku
-            producto = Producto.objects.create(
+            producto = Producto(
                 empresa=empresa, sku=f.sku or _generar_sku(), nombre=f.nombre, codigo_barras=f.codigo_barras,
                 precio_venta=Decimal(f.precio_venta), marca=f.marca, presentacion=f.presentacion,
                 mascota=f.mascota, categoria_id=f.categoria_id, descripcion=f.descripcion, cabys=f.cabys,
                 publicar_web=f.publicar_web != "no",
             )
+            # La revisión ya decidió (y avisó) si es medicamento: se respeta
+            # lo que se mostró en la vista previa, incluido un «Sí» escrito.
+            producto._web_decidido = True
+            producto.save()
         if f.foto_se_pone and f.foto and not producto.imagen:
             con_foto.append((producto, f.foto))
         lineas.append({"producto": producto, "cantidad": Decimal(f.cantidad),

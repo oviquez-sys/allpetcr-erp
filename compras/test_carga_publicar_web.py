@@ -83,3 +83,14 @@ class ColumnaPublicarEnWeb(BaseCompras):
         r = self.client.get(reverse("compras:carga_masiva_plantilla"))
         encabezado = [c.value for c in load_workbook(io.BytesIO(r.content)).active[1]]
         self.assertIn("Publicar en web", encabezado)
+
+
+class MedicamentoNuevo(ColumnaPublicarEnWeb):
+    """30/11/2026 (caso Guardian): un medicamento nuevo entra sin publicar,
+    salvo que la fila diga «Sí»."""
+
+    def test_entra_sin_publicar_y_con_si_se_publica(self):
+        self.confirmar([["HES-UN47", "Guardian 1000 L", 2, 9000, 17750, ""]])
+        self.assertFalse(self.web("HES-UN47"))
+        self.confirmar([["HES-UN48", "Guardian 250 S", 2, 9000, 17750, "Sí"]])
+        self.assertTrue(self.web("HES-UN48"))

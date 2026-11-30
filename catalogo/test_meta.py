@@ -102,8 +102,10 @@ class CatalogoWhatsApp(Base):
         self.assertNotIn("S1", filas)     # categoría Salud y cuidado
         self.assertNotIn("H1", filas)     # antipulgas en Higiene
         self.assertIn("C1", filas)        # «pulgadas» no es «pulgas»
+        # Desde el 30/11/2026 el champú antipulgas entra ya sin publicar en la
+        # web (catalogo/web.py): ni siquiera llega a la selección. Queda la pipeta.
         _, fuera, sin_foto = meta.seleccion(self.empresa)
-        self.assertEqual(fuera, 2)
+        self.assertEqual(fuera, 1)
 
     def test_clave_mala_o_enlace_apagado_no_existe(self):
         self.assertEqual(self.client.get(reverse("catalogo:feed_meta", args=["otra"])).status_code, 404)

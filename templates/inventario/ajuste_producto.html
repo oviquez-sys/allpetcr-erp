@@ -180,7 +180,7 @@ body{background-color:#f5f5f7 !important}
           <div class="ap-f"><label for="{{ f.cabys.id_for_label }}">{{ f.cabys.label }}</label>{{ f.cabys }}{% for e in f.cabys.errors %}<div class="err">{{ e }}</div>{% endfor %}<div class="help">13 dígitos. Si no estás seguro, dejalo como está.</div></div>
           <div class="ap-f check" style="align-self:center"><label>{{ f.activo }} {{ f.activo.label }}</label></div>
         </div>
-        <div class="ap-f check"><label>{{ f.publicar_web }} {{ f.publicar_web.label }}</label><div class="help">Desmarcado: se sigue vendiendo en caja y sigue en inventario, pero no aparece en www.allpetcr.com (ni en el catálogo, la búsqueda ni el carrito).</div></div>
+        <div class="ap-f check"><label>{{ f.publicar_web }} {{ f.publicar_web.label }}</label><div class="help">Desmarcado: se sigue vendiendo en caja y sigue en inventario, pero no aparece en www.allpetcr.com (ni en el catálogo, la búsqueda ni el carrito). Para cambiar muchos de una vez: <a href="{% url 'catalogo:web' %}">Página web</a>.</div></div>
         {% endwith %}
         <button class="ap-btn" type="submit">Guardar datos</button>
       </form>
