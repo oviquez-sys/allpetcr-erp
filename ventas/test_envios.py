@@ -93,11 +93,16 @@ class EnvioConLaCompra(BaseVentas):
 
     def test_tiquete_dice_lo_que_pago(self):
         from impresion.tiquete import bytes_tiquete
-        datos = bytes_tiquete(self.venta())
-        self.assertIn(b"TOTAL PAGADO", datos)
+        # 30/11/2026: el envío va arriba y el TOTAL grande es lo pagado (₡7.500).
+        datos = bytes_tiquete(self.venta()).decode("cp858", errors="ignore")
+        self.assertNotIn("TOTAL PAGADO", datos)
+        self.assertLess(datos.index("Env"), datos.index("TOTAL"))
+        self.assertIn("7.500", datos[datos.index("TOTAL"):datos.index("TOTAL") + 60])
         self.client.force_login(self.usuario)
         r = self.client.get(reverse("ventas:tiquete", args=[self.venta().pk]))
-        self.assertContains(r, "Total pagado")
+        html = r.content.decode()
+        self.assertLess(html.index("Envío (mensajero)"), html.index(">TOTAL<"))
+        self.assertIn("₡7.500", html[html.index(">TOTAL<"):html.index(">TOTAL<") + 80])
 
     def test_desde_la_caja(self):
         self.client.force_login(self.usuario)

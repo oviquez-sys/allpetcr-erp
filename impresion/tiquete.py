@@ -241,21 +241,20 @@ def bytes_tiquete(factura, ancho: int = 48, pie: str = "", logo: bytes = b"") ->
         partes += [_texto(_dos_columnas("Descuentos", f"-{_monto(factura.descuento - redondeo)}", ancho)), SALTO]
     if redondeo > 0:
         partes += [_texto(_dos_columnas("Redondeo", f"-{_monto(redondeo)}", ancho)), SALTO]
+    # Envío (26/11/2026; orden del 30/11 a pedido de Oscar): el Uber que el
+    # cliente pagó junto con la compra va ARRIBA del total, y el TOTAL grande
+    # es lo que pagó de verdad. Antes salía «TOTAL ₡10.500» en grande y
+    # debajo «TOTAL PAGADO ₡13.000» chico, y confundía al cliente y a la caja.
+    envio = getattr(factura, "envio", 0) or 0
+    if envio > 0:
+        partes += [_texto(_dos_columnas("Envío (mensajero)", _monto(envio), ancho)), SALTO]
     partes += [NEGRITA_ON, DOBLE,
-               _texto(_dos_columnas("TOTAL", _monto(factura.total), ancho // 2)),
+               _texto(_dos_columnas("TOTAL", _monto(factura.total + envio), ancho // 2)),
                NORMAL, NEGRITA_OFF, SALTO]
     # "Usted ahorró" (04/11/2026): cuando hubo una promoción en la venta, el
     # cliente ve en el papel cuánto se ahorró (descuentos + redondeo).
     if factura.descuento > 0 and any(getattr(l, "promocion_id", None) for l in factura.lineas.all()):
         partes += [_texto(_dos_columnas("Usted ahorró", _monto(factura.descuento), ancho)), SALTO]
-    # Envío (26/11/2026): el Uber que el cliente pagó junto con la compra.
-    # No es parte de la venta; se suma aparte para que el papel diga lo que
-    # de verdad pagó.
-    envio = getattr(factura, "envio", 0) or 0
-    if envio > 0:
-        partes += [_texto(_dos_columnas("Envío (mensajero)", _monto(envio), ancho)), SALTO,
-                   NEGRITA_ON, _texto(_dos_columnas("TOTAL PAGADO", _monto(factura.total + envio), ancho)),
-                   NEGRITA_OFF, SALTO]
     partes += _devuelve(factura, ancho)
     partes += _condiciones(factura, ancho)
     partes += _numeros_del_sorteo(factura, ancho)

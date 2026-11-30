@@ -876,7 +876,9 @@ días tenemos diferencias al cierre». Docstring de `ventas/envios.py` = reglas.
 - POS: «🛵 Agregar envío» bajo el total (diálogo `dlgEnvio`), «Total a
   cobrar» = venta + envío, viaja en las ventas en espera; la última venta dice
   «Sacá ₡X de la gaveta para el mensajero» si es CAJ (y la gaveta se abre).
-  Tiquete: «Envío (mensajero)» y «TOTAL PAGADO». Pruebas: `ventas/test_envios.py`.
+  Tiquete (orden pedido por Oscar el 30/11): «Envío (mensajero)» debajo del
+  IVA y el TOTAL grande de último = venta + envío (se quitó «TOTAL PAGADO»;
+  en pantalla igual). Sin envío, el tiquete no cambia. Pruebas: `ventas/test_envios.py`.
 
 ## Cambios y devoluciones desde la caja (24/11/2026)
 
