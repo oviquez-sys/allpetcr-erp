@@ -625,12 +625,8 @@ async function guardarProductoNuevo(){
   let foto_base64 = null;
   const fotoFile = document.getElementById('npFoto').files[0];
   if (fotoFile){
-    foto_base64 = await new Promise((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result);
-      r.onerror = () => reject(r.error);
-      r.readAsDataURL(fotoFile);
-    });
+    try { foto_base64 = await achicarFoto(fotoFile); }
+    catch(e){ msg("⛔ No se pudo leer esa foto. Probá con otra o crealo sin foto.", true); return; }
   }
 
   const catSel = document.getElementById('npCategoria').value;
@@ -641,6 +637,9 @@ async function guardarProductoNuevo(){
   const categoria_padre = esNueva ? document.getElementById('npCategoriaMadre').value : '';
   if (esNueva && !categoria){ msg("Escribí el nombre de la categoría nueva.", true); return; }
 
+  // Ojo: si algo falla DESPUÉS de crearlo, no decir «no se pudo conectar»:
+  // el usuario lo volvería a crear y quedaría duplicado.
+  let yaCreado = false;
   try {
     const r = await fetch("{% url 'compras:producto_nuevo' %}", {
       method:'POST',
@@ -653,8 +652,17 @@ async function guardarProductoNuevo(){
         foto_base64,
       })
     });
-    const d = await r.json();
+    // Si la respuesta no es JSON (sesión vencida, error del servidor), se
+    // dice qué pasó: antes todo caía en «No se pudo conectar» (04/12/2026).
+    let d;
+    try { d = await r.json(); }
+    catch(_){
+      if (r.redirected || /\/login/.test(r.url)) msg("⛔ Se venció la sesión. Recargá la página (F5) y volvé a entrar. El producto NO se creó.", true);
+      else msg(`⛔ El servidor no aceptó el producto (código ${r.status}). NO se creó.`, true);
+      return;
+    }
     if (!d.ok){ msg("⛔ " + d.error, true); return; }
+    yaCreado = true;
     const p = d.producto;
     productos.push(p);
     porId[p.id] = p;
@@ -679,7 +687,49 @@ async function guardarProductoNuevo(){
     // entendía por qué faltaba la foto (auditoría 2026-07-28, BE-03/SEG-06).
     if (d.aviso) msg(`⚠️ "${p.nombre}" se creó, pero la foto no: ${d.aviso}`, true);
     else msg(`✅ "${p.nombre}" creado y agregado a la compra: ${cantidadNp + gratisNp} unidades.`);
-  } catch(e){ msg("⛔ No se pudo conectar con el servidor.", true); }
+  } catch(e){
+    if (yaCreado) msg("⚠️ El producto SÍ se creó, pero la pantalla no se actualizó. Recargá (F5) y buscalo: no lo vuelvas a crear.", true);
+    else msg("⛔ No se pudo conectar con el servidor. Revisá el internet. El producto NO se creó.", true);
+  }
+}
+
+// Achica la foto en el navegador antes de mandarla (04/12/2026). Una foto de
+// celular o un PNG de 2 MB pasaba el tope del servidor (2,5 MB por envío) y
+// el producto no se creaba. 1600 px de lado basta: el sitio usa ~1024 px y
+// las miniaturas 240. WebP conserva la transparencia de las fotos recortadas;
+// si el navegador no sabe hacer WebP, JPG con fondo blanco.
+const FOTO_LADO_MAX = 1600;
+const FOTO_TOPE_TEXTO = 1800000;  // ~1,3 MB de foto: deja aire bajo los 2,5 MB del servidor
+async function achicarFoto(archivo){
+  // Se lee como data: (no blob:) porque la CSP objetivo solo permite data:.
+  const url = await new Promise((ok, mal) => {
+    const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => mal(r.error); r.readAsDataURL(archivo);
+  });
+  const img = await new Promise((ok, mal) => {
+    const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url;
+  });
+  let lado = Math.min(FOTO_LADO_MAX, Math.max(img.naturalWidth, img.naturalHeight));
+  let datos = '';
+  // Casi siempre sale a la primera; una foto con mucho detalle baja de
+  // calidad y luego de tamaño hasta que entra.
+  for (let intento = 0; intento < 8; intento++){
+    const k = lado / Math.max(img.naturalWidth, img.naturalHeight);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.naturalWidth * k));
+    c.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, c.width, c.height);
+    const calidad = intento === 0 ? 0.9 : 0.75;
+    datos = c.toDataURL('image/webp', calidad);
+    if (!datos.startsWith('data:image/webp')){
+      g.globalCompositeOperation = 'destination-over';
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      datos = c.toDataURL('image/jpeg', calidad);
+    }
+    if (datos.length <= FOTO_TOPE_TEXTO) return datos;
+    if (intento > 0) lado = Math.round(lado * 0.75);
+  }
+  return datos;  // si ni así entra, el servidor lo explica
 }
 
 function filtrar(){

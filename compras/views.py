@@ -4,7 +4,7 @@ import logging
 from decimal import Decimal, InvalidOperation
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.core import signing
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -293,8 +293,21 @@ def producto_nuevo(request):
     existe todavía en el catálogo). Se usa desde 'Recibir mercadería' cuando
     el buscador no lo encuentra, para no obligar a pasar por el admin."""
     empresa = empresa_actual(request)
+    # Foto pesada (04/12/2026): Oscar eligió una foto de ~2 MB y la pantalla
+    # dijo «No se pudo conectar con el servidor». Django corta todo envío de
+    # más de 2,5 MB (DATA_UPLOAD_MAX_MEMORY_SIZE) y respondía una página HTML
+    # que el navegador no sabía leer. Ahora el navegador achica la foto antes
+    # de mandarla (nueva.html, `achicarFoto`) y, si igual llega una enorme,
+    # se explica en vez de fallar mudo. No se sube el límite global: protege
+    # a todo el ERP de envíos gigantes.
     try:
-        datos = json.loads(request.body)
+        cuerpo = request.body
+    except RequestDataTooBig:
+        return JsonResponse({"ok": False, "error": "La foto pesa demasiado y el producto NO se creó. "
+                                                   "Probá con otra foto o crealo sin foto y ponésela después "
+                                                   "en Ajustes de inventario."}, status=400)
+    try:
+        datos = json.loads(cuerpo)
         nombre = (datos.get("nombre") or "").strip()
         if not nombre:
             return JsonResponse({"ok": False, "error": "Ponele un nombre al producto."}, status=400)

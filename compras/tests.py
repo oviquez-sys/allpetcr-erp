@@ -691,3 +691,29 @@ class IVADeCompras(BaseCompras):
         html = self.client.get(reverse("compras:nueva")).content.decode()
         self.assertIn("const FACTOR_IVA = 1.13", html)
         self.assertIn('id="ivaFactura"', html)
+
+
+class FotoPesadaEnProductoNuevo(BaseCompras):
+    """04/12/2026: una foto de ~2 MB pasaba el tope de Django (2,5 MB por
+    envío) y la pantalla decía «No se pudo conectar con el servidor»."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.usuario)
+
+    def test_envio_gigante_responde_json_y_no_crea_nada(self):
+        import base64
+        import os
+        foto = b"\x89PNG\r\n\x1a\n" + os.urandom(2_000_000)
+        r = self.client.post(reverse("compras:producto_nuevo"), content_type="application/json",
+                             data=json.dumps({"nombre": "Orejeras", "precio_venta": "3850",
+                                              "foto_base64": "data:image/png;base64,"
+                                                             + base64.b64encode(foto).decode()}))
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("pesa demasiado", r.json()["error"])
+        self.assertFalse(Producto.objects.filter(nombre="Orejeras").exists())
+
+    def test_la_pantalla_achica_la_foto_antes_de_mandarla(self):
+        html = self.client.get(reverse("compras:nueva")).content.decode()
+        self.assertIn("achicarFoto(fotoFile)", html)
+        self.assertNotIn("r.readAsDataURL(fotoFile)", html)

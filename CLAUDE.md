@@ -612,6 +612,16 @@ se van solos; si la respuesta es el login → "se venció la sesión"; si no es
 JSON → "el servidor tuvo un problema (código N), NO se registró"; a los 45 s
 se aborta y se avisa que revise en Administración → Compras si quedó.
 
+**Foto pesada en «Producto nuevo» (04/12/2026).** Oscar no podía crear un
+producto: «No se pudo conectar con el servidor». Era la foto: el JSON con la
+foto en base64 pasaba los 2,5 MB de `DATA_UPLOAD_MAX_MEMORY_SIZE` y Django
+respondía un 400 en HTML. Ahora `achicarFoto` (nueva.html) la reduce en el
+navegador a ≤ 1600 px en WebP (JPG si no hay WebP) y baja calidad/tamaño hasta
+~1,3 MB; `producto_nuevo` atrapa `RequestDataTooBig` y responde JSON; el JS
+distingue sesión vencida, error del servidor (código) y «se creó pero la
+pantalla no se actualizó» (para que no lo creen dos veces). No se subió el
+límite global. Pruebas: `compras/tests.FotoPesadaEnProductoNuevo`.
+
 ## Cargar productos: factura → paquete .zip → una sola pantalla (27/10/2026)
 
 Pedido de Oscar: "te subo la factura y vos te encargás de todo". Hay un chat
