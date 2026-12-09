@@ -717,3 +717,29 @@ class FotoPesadaEnProductoNuevo(BaseCompras):
         html = self.client.get(reverse("compras:nueva")).content.decode()
         self.assertIn("achicarFoto(fotoFile)", html)
         self.assertNotIn("r.readAsDataURL(fotoFile)", html)
+
+
+class AnularDesdeSuPagina(BaseCompras):
+    """09/12/2026: anular una compra vieja (fuera de las 40 de «Actividad»)
+    desde su propia página, sin ventanas de `prompt()`."""
+
+    def test_get_muestra_la_compra_y_post_la_anula(self):
+        self.client.force_login(self.usuario)
+        compra = self.nueva_compra("3", "2500")
+        recibir_compra(compra=compra, usuario=self.usuario)
+        url = reverse("compras:anular", args=[compra.pk])
+        r = self.client.get(url)
+        self.assertContains(r, f"Anular {compra.numero}")
+        self.assertContains(r, 'name="motivo"')
+        self.assertNotContains(r, "prompt(")
+        self.client.post(url, {"motivo": "Duplicada"})
+        compra.refresh_from_db()
+        self.assertEqual(compra.estado, Compra.Estado.ANULADA)
+        self.assertContains(self.client.get(url), "no se puede anular")
+
+    def test_actividad_enlaza_a_la_pagina_de_anular(self):
+        self.client.force_login(self.usuario)
+        compra = self.nueva_compra("1", "100")
+        recibir_compra(compra=compra, usuario=self.usuario)
+        html = self.client.get(reverse("core:actividad")).content.decode()
+        self.assertIn(reverse("compras:anular", args=[compra.pk]), html)

@@ -274,10 +274,20 @@ def registrar(request):
 
 
 @rol_requerido(GERENTE)
-@require_POST
 def anular(request, compra_id):
-    """Anula (reversa) una compra recibida por error."""
+    """Anula (reversa) una compra recibida por error.
+
+    GET muestra la compra y pide el motivo en la misma página (09/12/2026).
+    Antes solo se llegaba desde «Actividad», con una ventana de `prompt()`, y
+    esa pantalla muestra las últimas 40 compras: una compra duplicada de
+    octubre (OC-00000026, el adorno de perros boxeando creado con doble
+    clic) ya no se podía anular desde ningún lado."""
     compra = documento_de_empresa(Compra, request, pk=compra_id)
+    if request.method != "POST":
+        return render(request, "compras/anular.html", {
+            "title": f"Anular {compra.numero}", "compra": compra,
+            "lineas": compra.lineas.select_related("producto"),
+        })
     try:
         services.anular_compra(compra=compra, motivo=request.POST.get("motivo", ""), usuario=request.user)
         messages.success(request, f"Compra {compra.numero} anulada: el inventario y la contabilidad se revirtieron.")

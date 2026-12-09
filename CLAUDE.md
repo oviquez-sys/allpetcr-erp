@@ -622,6 +622,13 @@ distingue sesión vencida, error del servidor (código) y «se creó pero la
 pantalla no se actualizó» (para que no lo creen dos veces). No se subió el
 límite global. Pruebas: `compras/tests.FotoPesadaEnProductoNuevo`.
 
+**Anular una compra desde su página (09/12/2026).** `compras:anular` con GET
+muestra la compra (líneas, lo que entró y lo que hay hoy) y pide el motivo en
+la página; POST anula como siempre. Antes solo se podía desde «Actividad» con
+un `prompt()`, y esa pantalla lista las últimas 40 compras: una duplicada de
+octubre ya no se podía anular. «Actividad» ahora enlaza a esa página.
+Pruebas: `compras/tests.AnularDesdeSuPagina`.
+
 ## Cargar productos: factura → paquete .zip → una sola pantalla (27/10/2026)
 
 Pedido de Oscar: "te subo la factura y vos te encargás de todo". Hay un chat

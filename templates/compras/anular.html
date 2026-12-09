@@ -1,0 +1,61 @@
+{% extends "admin/base_site.html" %}
+{% load formato %}
+
+{% block title %}Anular {{ compra.numero }}{% endblock %}
+
+{% block extrahead %}{{ block.super }}<style>
+/* Anular una compra (09/12/2026): ver compras.views.anular. */
+body{background-color:#f5f5f7 !important}
+.an-wrap{max-width:760px;margin:0 auto}
+.an-card{background:#fff;border-radius:18px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);margin-bottom:16px}
+.an-title{font-size:24px;font-weight:700;margin-bottom:4px}
+.an-sub{font-size:14px;color:#6e6e73;line-height:1.5}
+.an-card table{width:100%;border-collapse:collapse;font-size:14px}
+.an-card th,.an-card td{padding:7px 6px;border-bottom:1px solid #f1f1f4;text-align:left}
+.an-card td.n,.an-card th.n{text-align:right}
+.an-card textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px 12px;border:1px solid #d9d9de;border-radius:12px;font-size:15px}
+.an-btn{display:inline-flex;padding:11px 18px;border:none;border-radius:12px;background:#b5231a;color:#fff !important;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+.an-btn.sec{background:#fff;color:#0B3161 !important;border:1px solid #0B3161}
+.an-aviso{background:#fffaf0;border:1px solid #f0b429;border-radius:12px;padding:10px 12px;font-size:14px;color:#6e5a2e;margin:12px 0}
+</style>{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="an-wrap">
+  <div class="an-card">
+    <div class="an-title">Anular {{ compra.numero }}</div>
+    <div class="an-sub">{{ compra.proveedor.nombre }} · {{ compra.creado_en|date:"d/m/Y H:i" }} · total ₡{{ compra.total|crc:0 }} · {{ compra.get_estado_display }}</div>
+    <table style="margin-top:12px">
+      <thead><tr><th>Producto</th><th class="n">Entraron</th><th class="n">Costo c/u</th><th class="n">Hay hoy</th></tr></thead>
+      <tbody>
+      {% for l in lineas %}
+        <tr><td>{{ l.producto.nombre }} <small style="color:#6e6e73">{{ l.producto.sku }}</small></td>
+          <td class="n">{{ l.cantidad_recibida|floatformat:"-2" }}</td>
+          <td class="n">₡{{ l.costo_unitario|crc:0 }}</td>
+          <td class="n">{{ l.producto.stock_actual|floatformat:"-2" }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if compra.estado == "REC" %}
+  <form method="post" class="an-card">
+    {% csrf_token %}
+    <div class="an-sub">Anular saca del inventario lo que entró con esta compra y revierte el asiento contable.
+      La compra no se borra: queda como anulada, con tu nombre y el motivo. Si algo ya se vendió y no alcanza
+      la existencia, el sistema no la deja anular.</div>
+    <div class="an-aviso">Esto no se puede deshacer.</div>
+    <label for="motivo" style="font-weight:600">Motivo (obligatorio)</label>
+    <textarea id="motivo" name="motivo" required maxlength="200"></textarea>
+    <div style="display:flex;gap:10px;margin-top:12px;flex-wrap:wrap">
+      <button class="an-btn">Anular la compra</button>
+      <a class="an-btn sec" href="{% url 'core:actividad' %}">Volver</a>
+    </div>
+  </form>
+  {% else %}
+  <div class="an-card an-sub">Esta compra está {{ compra.get_estado_display|lower }}: no se puede anular.
+    {% if compra.motivo_anulacion %}Motivo: «{{ compra.motivo_anulacion }}».{% endif %}</div>
+  {% endif %}
+</div>
+{% endblock %}
