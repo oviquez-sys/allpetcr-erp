@@ -131,7 +131,7 @@ class Pantalla(Base):
 
     def test_configurar_y_abrir_desde_la_pantalla(self):
         url = reverse("inventario:abrir_producto", args=[self.caja.pk])
-        self.assertContains(self.client.get(url), "¿Qué se vende suelto de esta caja?")
+        self.assertContains(self.client.get(url), "¿Qué se vende suelto de este paquete?")
         r = self.client.post(url, {"accion": "crear", "unidades": "12", "nombre": "Sobre pollo",
                                    "precio_venta": "990", "codigo_barras": "", "presentacion": "85 g"})
         self.assertEqual(r.status_code, 302)
@@ -162,3 +162,76 @@ class Pantalla(Base):
         self.client.force_login(cajero)
         r = self.client.get(reverse("inventario:abrir"))
         self.assertNotEqual(r.status_code, 200)
+
+
+class RevisionDel0912(Base):
+    """09/12/2026: lo único que se abrió en producción quedó al revés
+    («Pats individuales» como caja de 50 «Sabanillas»). Estas pruebas fijan
+    que eso se frena, que se puede deshacer con el costo exacto y que se
+    puede configurar y abrir de un solo paso."""
+
+    def test_una_unidad_que_vale_mas_que_la_caja_se_frena(self):
+        paquete = Producto.objects.create(empresa=self.empresa, sku="79190", nombre="Sabanillas para perros",
+                                          codigo_barras="7500000000001", precio_venta=Decimal("5990"))
+        pad = Producto.objects.create(empresa=self.empresa, sku="NP-PAD", nombre="Pats individuales",
+                                      precio_venta=Decimal("120"))
+        with self.assertRaisesMessage(ValidationError, "Parece al revés"):
+            empaques.vincular_unidad(empaque=pad, unidad=paquete, unidades=50)
+        empaques.vincular_unidad(empaque=paquete, unidad=pad, unidades=50)   # al derecho sí
+
+    def test_el_sobre_no_puede_valer_mas_que_el_paquete(self):
+        with self.assertRaisesMessage(ValidationError, "no puede valer más que el paquete"):
+            self.crear_sobre(precio_venta="9990")
+
+    def test_deshacer_devuelve_existencia_y_costo_exactos(self):
+        sobre = self.crear_sobre()
+        # Ya había 10 sobres a ₡700: el promedio se mezcla al abrir.
+        registrar_movimiento(producto=sobre, bodega=self.bodega, tipo="COM", cantidad=Decimal(10),
+                             costo_unitario=Decimal("700"), referencia="OC-2")
+        sobre.refresh_from_db()
+        antes = (sobre.stock_actual, sobre.costo_promedio, self.caja.stock_actual, self.caja.costo_promedio)
+        r = empaques.abrir_empaque(empaque=self.caja, cajas=2, bodega=self.bodega)
+        sobre.refresh_from_db()
+        self.assertNotEqual(sobre.costo_promedio, antes[1])
+        empaques.deshacer_apertura(referencia=r["referencia"])
+        sobre.refresh_from_db(); self.caja.refresh_from_db()
+        self.assertEqual((sobre.stock_actual, self.caja.stock_actual, self.caja.costo_promedio),
+                         (antes[0], antes[2], antes[3]))
+        # El promedio intermedio se guarda con 2 decimales: puede quedar 1 céntimo.
+        self.assertAlmostEqual(sobre.costo_promedio, antes[1], delta=Decimal("0.02"))
+        with self.assertRaisesMessage(ValidationError, "ya se había deshecho"):
+            empaques.deshacer_apertura(referencia=r["referencia"])
+        self.assertTrue(empaques.aperturas(self.caja)[0].deshecha)
+
+    def test_no_se_deshace_si_ya_se_vendieron_las_unidades(self):
+        sobre = self.crear_sobre()
+        r = empaques.abrir_empaque(empaque=self.caja, cajas=1, bodega=self.bodega)
+        registrar_movimiento(producto=sobre, bodega=self.bodega, tipo="VEN", cantidad=Decimal(-5), referencia="FV-1")
+        with self.assertRaises(ValidationError):
+            empaques.deshacer_apertura(referencia=r["referencia"])
+        self.caja.refresh_from_db()
+        self.assertEqual(self.caja.stock_actual, 2)   # no quedó a medias
+
+    def test_configurar_y_abrir_en_un_solo_paso(self):
+        url = reverse("inventario:abrir_producto", args=[self.caja.pk])
+        r = self.client.post(url, {"accion": "crear", "unidades": "12", "nombre": "Sobre pollo",
+                                   "precio_venta": "990", "codigo_barras": "", "presentacion": "85 g",
+                                   "y_abrir": "1"}, follow=True)
+        self.assertContains(r, "Listo y abierto")
+        self.caja.refresh_from_db()
+        self.assertEqual((self.caja.stock_actual, self.caja.unidad_suelta.stock_actual), (2, 12))
+        self.assertContains(r, "Abrir 1 «Whiskas sobres pollo caja x12» = entran 12")
+        r = self.client.post(url, {"accion": "deshacer", "referencia": empaques.aperturas(self.caja)[0].referencia},
+                             follow=True)
+        self.assertContains(r, "Se deshizo")
+        self.caja.refresh_from_db()
+        self.assertEqual(self.caja.stock_actual, 3)
+
+    def test_la_unidad_avisa_que_se_abre_el_paquete(self):
+        sobre = self.crear_sobre()
+        r = self.client.get(reverse("inventario:abrir_producto", args=[sobre.pk]))
+        self.assertContains(r, "es la UNIDAD SUELTA de")
+
+    def test_nombre_sugerido_sin_el_paquete(self):
+        p = Producto(nombre="Pink Snacks saludables para gato Atún (paquete de 4)")
+        self.assertEqual(empaques.nombre_para_unidad(p), "Pink Snacks saludables para gato Atún (1 unidad)")

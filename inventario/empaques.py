@@ -25,6 +25,19 @@ Cómo se modela, y por qué:
 - No se puede abrir lo que no hay (la regla de stock negativo de
   `registrar_movimiento` lo frena) y todo pasa en una transacción: o salen
   las cajas y entran los sobres, o no pasa nada.
+
+Revisión del 09/12/2026 (Oscar: «siento que es un poco complejo o las veces
+que lo he intentado no me ha servido»). Lo único que se había usado en
+producción quedó AL REVÉS: el 07/12 se configuró «Pats individuales» (₡120)
+como la caja y «Sabanillas para perros» (₡5.990, el paquete de 50) como la
+unidad, y se «abrió» dos veces: 2 pads se volvieron 100 paquetes y el costo
+promedio de las sabanillas bajó de ₡3.040 a ₡252. Por eso:
+- `_validar_par` y `crear_unidad` frenan una unidad que vale más (precio o
+  costo) que su caja: eso es siempre una caja y su unidad cruzadas.
+- `deshacer_apertura` revierte una apertura con el MISMO costo con que entró
+  (ver `registrar_movimiento(revertir_costo=)`), así el promedio vuelve.
+- La pantalla configura y abre en un solo paso, y dice en palabras qué va a
+  pasar («Abrir 1 paquete = entran 4 sobres»).
 """
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -40,8 +53,15 @@ from .services import registrar_movimiento
 MAX_UNIDADES = 500  # una caja de más de 500 unidades es casi seguro un dedazo
 
 
+PREFIJO_DESHACER = "DES-"
+
+
 def _consecutivo():
     return f"APE-{timezone.now():%Y%m%d-%H%M%S}"
+
+
+def _colones(valor) -> str:
+    return f"₡{int(Decimal(valor or 0)):,}".replace(",", ".")
 
 
 def costo_por_unidad(empaque: Producto) -> Decimal:
@@ -81,6 +101,16 @@ def _validar_par(empaque: Producto, unidad: Producto):
         raise ValidationError("La unidad suelta es de otra empresa.")
     if unidad.unidad_suelta_id == empaque.pk:
         raise ValidationError(f"«{unidad.nombre}» ya se abre en «{empaque.nombre}»: quedaría en círculo.")
+    # Una unidad nunca vale más que la caja que la trae (caso del 07/12/2026).
+    al_reves = (
+        (unidad.precio_venta and empaque.precio_venta and unidad.precio_venta > empaque.precio_venta)
+        or (unidad.costo_promedio and empaque.costo_promedio and unidad.costo_promedio > empaque.costo_promedio)
+    )
+    if al_reves:
+        raise ValidationError(
+            f"Parece al revés: «{unidad.nombre}» ({_colones(unidad.precio_venta)}) vale más que "
+            f"«{empaque.nombre}» ({_colones(empaque.precio_venta)}). Se abre el PAQUETE, el que trae varias "
+            f"unidades adentro: entrá a «{unidad.nombre}» y ahí escaneá «{empaque.nombre}» como la unidad suelta.")
 
 
 @transaction.atomic
@@ -111,6 +141,10 @@ def crear_unidad(*, empaque: Producto, unidades, nombre: str, precio_venta, codi
     precio_venta = Decimal(str(precio_venta or 0))
     if precio_venta <= 0:
         raise ValidationError("Poné el precio de venta de la unidad suelta.")
+    if empaque.precio_venta and precio_venta > empaque.precio_venta:
+        raise ValidationError(
+            f"Una unidad suelta no puede valer más que el paquete completo ({_colones(empaque.precio_venta)}). "
+            "Revisá el precio, o si este producto es la unidad, entrá al paquete y abrilo desde ahí.")
     codigo_barras = (codigo_barras or "").strip()
     if codigo_barras:
         otro = Producto.objects.filter(codigo_barras=codigo_barras).first()
@@ -166,8 +200,58 @@ def abrir_empaque(*, empaque: Producto, cajas, bodega, usuario=None) -> dict:
             "unidades": cajas * n, "costo_unidad": costo}
 
 
+@transaction.atomic
+def deshacer_apertura(*, referencia: str, usuario=None) -> dict:
+    """Revierte la apertura `referencia` (APE-…): salen las unidades que
+    entraron, al MISMO costo con que entraron, y vuelven las cajas, al costo
+    que tenían. Deja dos filas DES-APE-… en el kardex; la apertura no se
+    borra. No se puede si ya se vendieron las unidades (no alcanzan) ni dos
+    veces."""
+    referencia = (referencia or "").strip()
+    movs = list(MovimientoInventario.objects.select_related("producto")
+                .filter(referencia=referencia, tipo=MovimientoInventario.Tipo.APERTURA))
+    salida = next((m for m in movs if m.cantidad < 0), None)
+    entrada = next((m for m in movs if m.cantidad > 0), None)
+    if not referencia.startswith("APE-") or salida is None or entrada is None:
+        raise ValidationError(f"No encontré la apertura «{referencia}».")
+    deshacer = PREFIJO_DESHACER + referencia
+    if MovimientoInventario.objects.filter(referencia=deshacer).exists():
+        raise ValidationError(f"La apertura {referencia} ya se había deshecho.")
+    motivo = f"Se deshizo la apertura {referencia}"
+    sale = registrar_movimiento(
+        producto=entrada.producto, bodega=entrada.bodega, tipo=MovimientoInventario.Tipo.APERTURA,
+        cantidad=-entrada.cantidad, costo_unitario=entrada.costo_unitario, revertir_costo=True,
+        referencia=deshacer, motivo=motivo, usuario=usuario,
+    )
+    vuelve = registrar_movimiento(
+        producto=salida.producto, bodega=salida.bodega, tipo=MovimientoInventario.Tipo.APERTURA,
+        cantidad=-salida.cantidad, costo_unitario=salida.costo_promedio_resultante,
+        referencia=deshacer, motivo=motivo, usuario=usuario,
+    )
+    return {"referencia": deshacer, "sale": sale, "vuelve": vuelve}
+
+
 def aperturas(empaque: Producto, limite: int = 8):
-    """Las últimas aperturas de esta caja (la fila de salida de cada una)."""
-    return (MovimientoInventario.objects
-            .filter(producto=empaque, tipo=MovimientoInventario.Tipo.APERTURA, cantidad__lt=0)
-            .select_related("usuario").order_by("-fecha", "-id")[:limite])
+    """Las últimas aperturas de esta caja (la fila de salida de cada una),
+    con `deshecha` puesto. Solo los APE-: la fila negativa de un DES- es de
+    la unidad, no una apertura."""
+    filas = list(MovimientoInventario.objects
+                 .filter(producto=empaque, tipo=MovimientoInventario.Tipo.APERTURA, cantidad__lt=0,
+                         referencia__startswith="APE-")
+                 .select_related("usuario").order_by("-fecha", "-id")[:limite])
+    hechas = set(MovimientoInventario.objects
+                 .filter(referencia__in=[PREFIJO_DESHACER + f.referencia for f in filas])
+                 .values_list("referencia", flat=True))
+    for f in filas:
+        f.deshecha = (PREFIJO_DESHACER + f.referencia) in hechas
+    return filas
+
+
+def nombre_para_unidad(empaque: Producto) -> str:
+    """«Pink Snacks … Atún (paquete de 4)» → «Pink Snacks … Atún (1 unidad)».
+    Solo una sugerencia: se puede cambiar antes de crear."""
+    import re
+    base = re.sub(r"\s*[\(\[]?\s*(paquete|caja|pack|bolsa|display)\s*(de|x)?\s*\d+[^\)\]]*[\)\]]?\s*$",
+                  "", empaque.nombre, flags=re.IGNORECASE)
+    base = re.sub(r"\s*\bx\s*\d+\s*$", "", base, flags=re.IGNORECASE).strip() or empaque.nombre
+    return f"{base} (1 unidad)"

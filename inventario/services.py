@@ -33,7 +33,14 @@ def registrar_movimiento(
     referencia: str = "",
     motivo: str = "",
     usuario=None,
+    revertir_costo: bool = False,
 ) -> MovimientoInventario:
+    """`revertir_costo` (09/12/2026, deshacer una apertura de empaque): una
+    salida que devuelve unidades que ENTRARON a un costo conocido saca ese
+    valor, no el promedio, para que el promedio vuelva a ser el de antes. Caso
+    real: 100 «Sabanillas» entraron a ₡1,22 por una apertura al revés y
+    bajaron el promedio de ₡3.040 a ₡252; sacarlas al promedio lo dejaba en
+    ₡252 para siempre."""
     cantidad = Decimal(cantidad)
     costo_unitario = Decimal(costo_unitario)
     if cantidad == 0:
@@ -55,6 +62,11 @@ def registrar_movimiento(
         valor_actual = producto.stock_actual * producto.costo_promedio
         valor_entrada = cantidad * costo_unitario
         nuevo_costo = ((valor_actual + valor_entrada) / nuevo_stock).quantize(Decimal("0.01"))
+    elif cantidad < 0 and revertir_costo and costo_unitario > 0 and nuevo_stock > 0:
+        valor_restante = producto.stock_actual * producto.costo_promedio + cantidad * costo_unitario
+        nuevo_costo = (valor_restante / nuevo_stock).quantize(Decimal("0.01"))
+        if nuevo_costo <= 0:   # el promedio ya se había movido: mejor no inventar uno
+            nuevo_costo = producto.costo_promedio
     else:
         nuevo_costo = producto.costo_promedio
 

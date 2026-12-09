@@ -43,6 +43,7 @@ body{background-color:#f5f5f7 !important}
 .ab-mov td{padding:7px 6px;border-bottom:1px solid #f0f0f3;vertical-align:top}
 .ab-mov td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .ab-mov small{color:#6e6e73}
+.ab-regla{font-size:16px;font-weight:700;color:#0B3161;background:#eef3fa;border-radius:12px;padding:10px 12px;margin-bottom:8px}
 </style>{% endblock %}
 
 {% block content_title %}{% endblock %}
@@ -52,6 +53,11 @@ body{background-color:#f5f5f7 !important}
   <a class="ab-volver" href="{% url 'inventario:abrir' %}">← Abrir cajas en unidades</a>
 
   {% if error %}<div class="ab-msg error">{{ error }}</div>{% endif %}
+  {% if es_unidad_de %}
+  <div class="ab-msg error">Ojo: «{{ caja.nombre }}» es la UNIDAD SUELTA de
+    {% for o in es_unidad_de %}<a href="{% url 'inventario:abrir_producto' o.pk %}">«{{ o.nombre }}»</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+    Para tener más unidades sueltas se abre ese paquete, no este.</div>
+  {% endif %}
 
   <div class="ab-card ab-prod">
     {% foto_producto caja 80 %}
@@ -86,9 +92,10 @@ body{background-color:#f5f5f7 !important}
 
   <div class="ab-card">
     <h2>Abrir cajas</h2>
-    <div class="ex">Sale la caja de la existencia y entran sus unidades, en un solo movimiento con tu nombre. Cada unidad entra al costo de la caja dividido entre {{ caja.unidades_por_empaque }}.</div>
+    <div class="ab-regla">Abrir 1 «{{ caja.nombre }}» = entran {{ caja.unidades_por_empaque }} «{{ unidad.nombre }}»</div>
+    <div class="ex">Sale el paquete de la existencia y entran sus unidades, en un solo movimiento con tu nombre. Cada unidad entra al costo del paquete dividido entre {{ caja.unidades_por_empaque }}. Si te equivocás, se deshace abajo en «Últimas aperturas».</div>
     {% if caja.stock_actual < 1 %}
-    <div class="ab-msg error" style="margin:0">No hay cajas en existencia para abrir. Primero recibila en Recibir mercadería.</div>
+    <div class="ab-msg error" style="margin:0">No hay paquetes en existencia para abrir. Primero recibilo en Recibir mercadería.</div>
     {% else %}
     <form method="post" class="ab-abrir">
       {% csrf_token %}<input type="hidden" name="accion" value="abrir">
@@ -109,7 +116,11 @@ body{background-color:#f5f5f7 !important}
       {% for m in aperturas %}
       <tr><td>{{ m.fecha|date:"d/m/Y H:i" }}<br><small>{{ m.referencia }}{% if m.usuario %} · {{ m.usuario.get_full_name|default:m.usuario.username }}{% endif %}</small></td>
           <td class="n">se abrieron {{ m.cantidad|floatformat:"-2"|slice:"1:" }}</td>
-          <td class="n"><small>quedaron</small> {{ m.stock_resultante|floatformat:"-2" }}</td></tr>
+          <td class="n"><small>quedaron</small> {{ m.stock_resultante|floatformat:"-2" }}</td>
+          <td class="n">{% if m.deshecha %}<small>deshecha</small>{% else %}
+            <form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="accion" value="deshacer">
+              <input type="hidden" name="referencia" value="{{ m.referencia }}">
+              <button class="ab-link" type="submit">Deshacer</button></form>{% endif %}</td></tr>
       {% endfor %}
     </table>
     {% else %}<div class="ex" style="margin:0">Todavía no se ha abierto ninguna.</div>{% endif %}
@@ -122,8 +133,10 @@ body{background-color:#f5f5f7 !important}
 
   {% else %}
   <div class="ab-card">
-    <h2>¿Qué se vende suelto de esta caja?</h2>
-    <div class="ex">Se configura una sola vez. La unidad suelta es otro producto, con su propio precio y su código de barras (el sobre casi siempre trae el suyo de fábrica).</div>
+    <h2>¿Qué se vende suelto de este paquete?</h2>
+    <div class="ex">Estás en el <b>paquete</b> (el que trae varias unidades adentro, por ejemplo el de 4 sobres).
+      Se configura una sola vez: la unidad suelta es otro producto, con su propio precio y código de barras.
+      Si la unidad todavía no existe, el sistema la crea con lo que pongás acá.</div>
     <div class="seg" role="tablist">
       <button type="button" class="on" data-ver="nuevo">Es nuevo</button>
       <button type="button" data-ver="existe">Ya existe en el catálogo</button>
@@ -149,7 +162,10 @@ body{background-color:#f5f5f7 !important}
           <div class="help">Si es un peso («85 g»), el POS calcula el precio por kilo.</div></div>
       </div>
       <div class="ex">Se copian de la caja: categoría, marca, mascota, IVA, CABYS, foto, descripción y ficha técnica. Se cambian después en Ajustes de inventario.</div>
-      <button class="ab-btn" type="submit">Crear la unidad suelta</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        {% if caja.stock_actual >= 1 and bodegas|length == 1 %}<button class="ab-btn" type="submit" name="y_abrir" value="1">Crear y abrir 1 paquete ahora</button>{% endif %}
+        <button class="ab-btn {% if caja.stock_actual >= 1 and bodegas|length == 1 %}sec{% endif %}" type="submit">Solo crear</button>
+      </div>
     </form>
 
     <form method="post" id="existe" style="display:none">
@@ -160,7 +176,10 @@ body{background-color:#f5f5f7 !important}
         <div class="ab-f"><label for="u2">¿Cuántas unidades trae la caja?</label>
           <input id="u2" type="number" name="unidades" min="2" max="500" step="1" value="{{ previo.unidades|default:'' }}" placeholder="ej. 12" required></div>
       </div>
-      <button class="ab-btn" type="submit">Usar ese producto</button>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        {% if caja.stock_actual >= 1 and bodegas|length == 1 %}<button class="ab-btn" type="submit" name="y_abrir" value="1">Usarlo y abrir 1 paquete ahora</button>{% endif %}
+        <button class="ab-btn {% if caja.stock_actual >= 1 and bodegas|length == 1 %}sec{% endif %}" type="submit">Solo vincular</button>
+      </div>
     </form>
   </div>
   {% endif %}

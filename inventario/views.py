@@ -608,7 +608,8 @@ def abrir_producto(request, producto_id):
                 codigo_barras=request.POST.get("codigo_barras", ""),
                 presentacion=request.POST.get("presentacion", ""),
             )
-            messages.success(request, f"Listo: «{unidad.nombre}» quedó creado ({unidad.sku}). Ya podés abrir cajas.")
+            if not _abrir_una_si_pidio(request, caja, bodegas):
+                messages.success(request, f"Listo: «{unidad.nombre}» quedó creado ({unidad.sku}). Ya podés abrir cajas.")
             return redirect("inventario:abrir_producto", producto_id=caja.pk)
         if accion == "vincular":
             codigo = (request.POST.get("codigo") or "").strip()
@@ -618,7 +619,8 @@ def abrir_producto(request, producto_id):
                 raise ValidationError(f"No encontré ningún producto con el código «{codigo}». "
                                       "Si el sobre no está en el catálogo, crealo en «Es nuevo».")
             empaques.vincular_unidad(empaque=caja, unidad=unidad, unidades=request.POST.get("unidades"))
-            messages.success(request, f"Listo: al abrir esta caja entran unidades de «{unidad.nombre}».")
+            if not _abrir_una_si_pidio(request, caja, bodegas):
+                messages.success(request, f"Listo: al abrir esta caja entran unidades de «{unidad.nombre}».")
             return redirect("inventario:abrir_producto", producto_id=caja.pk)
         if accion == "abrir":
             bodega = next((b for b in bodegas if str(b.pk) == request.POST.get("bodega")), None)
@@ -633,6 +635,14 @@ def abrir_producto(request, producto_id):
                 f"{r['referencia']}: se abrieron {_num(-r['salida'].cantidad)} caja(s) y entraron "
                 f"{r['unidades']} unidades de «{r['entrada'].producto.nombre}». "
                 f"Ahora hay {_num(r['salida'].stock_resultante)} caja(s) y {_num(r['entrada'].stock_resultante)} sueltas.",
+            )
+            return redirect("inventario:abrir_producto", producto_id=caja.pk)
+        if accion == "deshacer":
+            r = empaques.deshacer_apertura(referencia=request.POST.get("referencia"), usuario=request.user)
+            messages.success(
+                request,
+                f"Se deshizo: salieron {_num(-r['sale'].cantidad)} «{r['sale'].producto.nombre}» y volvieron "
+                f"{_num(r['vuelve'].cantidad)} «{r['vuelve'].producto.nombre}». Queda en el historial como {r['referencia']}.",
             )
             return redirect("inventario:abrir_producto", producto_id=caja.pk)
         if accion == "quitar":
@@ -650,12 +660,36 @@ def abrir_producto(request, producto_id):
         "title": f"Abrir · {caja.nombre}", "caja": caja, "unidad": unidad, "error": error,
         "previo": previo, "bodegas": bodegas,
         "costo_unidad": empaques.costo_por_unidad(caja) if unidad else 0,
-        "nombre_sugerido": previo.get("nombre") or f"{caja.nombre} (unidad)",
+        "nombre_sugerido": previo.get("nombre") or empaques.nombre_para_unidad(caja),
+        # Si este producto es la unidad de otro, casi seguro se quería abrir
+        # el otro (así quedó al revés lo de las sabanillas el 07/12/2026).
+        "es_unidad_de": list(caja.empaques.all()),
         "aperturas": empaques.aperturas(caja),
         # Otros productos que se abren en esta misma unidad (otra caja de
         # 24 del mismo sobre, por ejemplo): solo para que se sepa.
         "otras_cajas": list(unidad.empaques.exclude(pk=caja.pk)) if unidad else [],
     })
+
+
+def _abrir_una_si_pidio(request, caja, bodegas):
+    """«Guardar y abrir 1 ahora» (09/12/2026): configurar y abrir en un solo
+    paso. Si no hay cajas, solo queda configurado. Devuelve si abrió."""
+    from . import empaques
+
+    if not request.POST.get("y_abrir") or len(bodegas) != 1:
+        return False
+    caja.refresh_from_db()
+    if caja.stock_actual < 1:
+        messages.info(request, "Quedó configurado. No se abrió ninguna porque no hay paquetes en existencia.")
+        return True
+    r = empaques.abrir_empaque(empaque=caja, cajas=1, bodega=bodegas[0], usuario=request.user)
+    messages.success(
+        request,
+        f"Listo y abierto ({r['referencia']}): salió 1 «{caja.nombre}» y entraron {r['unidades']} "
+        f"«{r['entrada'].producto.nombre}». Ahora hay {_num(r['salida'].stock_resultante)} paquete(s) y "
+        f"{_num(r['entrada'].stock_resultante)} sueltas.",
+    )
+    return True
 
 
 def _decimal(valor):

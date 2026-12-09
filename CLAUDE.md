@@ -715,6 +715,18 @@ individuales, «abrirlo» y vender el sobre suelto.
   de Ajustes de inventario. El cajero NO abre cajas (pendiente si Oscar lo
   pide: abrir desde el POS cuando el sobre está en 0).
 - Pruebas: `inventario/test_empaques.py`.
+- **Revisión del 09/12/2026** (Oscar: «es complejo, no me ha servido»). Lo
+  único abierto en producción quedó AL REVÉS (07/12): «Pats individuales»
+  (₡120) configurado como caja de 50 «Sabanillas» (₡5.990) y abierto 2 veces:
+  +100 sabanillas y su promedio bajó de ₡3.040 a ₡252. Ahora: `_validar_par` y
+  `crear_unidad` frenan una unidad que vale más (precio o costo) que su caja;
+  `deshacer_apertura` revierte una APE- con el costo exacto con que entraron
+  las unidades (`registrar_movimiento(revertir_costo=True)`; ±1 céntimo) y
+  deja filas `DES-APE-…`; botón «Deshacer» en «Últimas aperturas»;
+  «Crear/Usarlo y abrir 1 paquete ahora» configura y abre en un paso;
+  la frase «Abrir 1 «X» = entran N «Y»»; aviso si el producto abierto es la
+  UNIDAD de otro; nombre sugerido sin «(paquete de 4)» (`nombre_para_unidad`).
+  Pruebas: `test_empaques.RevisionDel0912`.
 
 ## Campañas con sorteo: Navidad AllPet 2026 (16/11/2026)
 
