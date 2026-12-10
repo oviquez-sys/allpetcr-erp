@@ -20,6 +20,7 @@ from core.roles import CAJERO, GERENTE, rol_requerido
 from core.tenancy import empresa_actual
 
 from . import agotados as ag
+from . import canasta
 from . import reponer as rp
 from .etiquetas import TOPE_ETIQUETAS, seleccionar_para_etiquetas, svg_barcode
 from .forms import AjusteInventarioForm, DatosProductoForm, ExistenciaRealForm
@@ -435,7 +436,47 @@ def reponer(request):
         "qs_sin_prov": urlencode({**rango, **{k: v for k, v in filtros.items() if k != "proveedor"}}),
         "pocos_dias": rp.POCOS_DIAS,
         "nombre_vista": rp.VISTAS[f["ver"]], "explica": rp.EXPLICA[f["ver"]],
+        "canasta": canasta.resumen(empresa),
+        "volver": request.get_full_path(),
     })
+
+
+@rol_requerido(GERENTE)
+@require_POST
+def reponer_canasta(request):
+    """Agregar, cambiar o sacar de la canasta del pedido (11/12/2026, ver
+    inventario/canasta.py). Con JavaScript responde JSON (static/js/canasta.js);
+    sin él, vuelve a la misma pantalla."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    empresa = empresa_actual(request)
+    accion = request.POST.get("accion", "")
+    error = ""
+    cantidad = None
+    try:
+        if accion == "poner":
+            cantidad = canasta.poner(empresa, request.POST.get("producto"), request.POST.get("cantidad"),
+                                     usuario=request.user)
+        elif accion == "quitar":
+            cantidad = canasta.poner(empresa, request.POST.get("producto"), 0)
+        elif accion == "sacar":
+            ids = [int(x) for x in request.POST.getlist("producto") if str(x).isdigit()]
+            n = canasta.sacar(empresa, ids if ids else None)
+            if request.headers.get("X-Requested-With") != "fetch":
+                messages.success(request, f"Se sacaron {n} producto{'s' if n != 1 else ''} de la canasta.")
+        else:
+            error = "Acción desconocida."
+    except ValidationError as e:
+        error = " ".join(e.messages)
+    if request.headers.get("X-Requested-With") == "fetch":
+        return JsonResponse({"ok": not error, "error": error, "cantidad": cantidad, **canasta.resumen(empresa)},
+                            status=400 if error else 200)
+    if error:
+        messages.error(request, error)
+    volver = request.POST.get("volver") or ""
+    if not url_has_allowed_host_and_scheme(volver, allowed_hosts={request.get_host()}):
+        volver = reverse("inventario:reponer")
+    return redirect(volver)
 
 
 @rol_requerido(GERENTE)

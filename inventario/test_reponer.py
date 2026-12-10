@@ -285,3 +285,71 @@ class ExcelDeCadaPestana(Base):
         self.client.force_login(self.usuario)
         r = self.client.get(reverse("inventario:reponer"), {"ver": "agotados"})
         self.assertContains(r, "Excel de «Agotados»")
+
+
+class CanastaDelPedido(PantallaYExcel):
+    """11/12/2026. Oscar: que Reponer funcione «como un carrito de compras»:
+    agregar lo que se va a pedir con su cantidad, ver la canasta y sacar el
+    Excel de lo elegido, una hoja por proveedor."""
+
+    def poner(self, producto, cantidad, accion="poner", fetch=True):
+        extra = {"HTTP_X_REQUESTED_WITH": "fetch"} if fetch else {}
+        return self.client.post(reverse("inventario:reponer_canasta"),
+                                {"accion": accion, "producto": producto.pk, "cantidad": cantidad,
+                                 "volver": "/inventario/reponer/?ver=vendido"}, **extra)
+
+    def test_agregar_cambiar_y_sacar(self):
+        from inventario.models import LineaCanasta
+        d = self.poner(self.bel, 12).json()
+        self.assertEqual((d["ok"], d["cantidad"], d["productos"], d["unidades"]), (True, 12, 1, 12))
+        self.poner(self.bel, 20)                                   # agregar de nuevo = cambiar la cantidad
+        self.assertEqual(LineaCanasta.objects.get().cantidad, 20)
+        self.assertEqual(self.poner(self.bel, 0, accion="quitar").json()["productos"], 0)
+        self.assertFalse(self.poner(self.bel, -3).json()["ok"])
+
+    def test_sin_javascript_vuelve_a_la_pantalla(self):
+        r = self.poner(self.otro, 5, fetch=False)
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(r["Location"], "/inventario/reponer/?ver=vendido")
+        r = self.client.post(reverse("inventario:reponer_canasta"),
+                             {"accion": "poner", "producto": self.otro.pk, "cantidad": 2, "volver": "https://otro.com/"})
+        self.assertEqual(r["Location"], reverse("inventario:reponer"))     # no manda a otro sitio
+
+    def test_la_pestana_canasta_trae_solo_lo_elegido_con_su_cantidad(self):
+        self.poner(self.bel, 25)
+        filas = self.datos(ver="canasta")["filas"]
+        self.assertEqual([(f["producto"].sku, f["pedir"], f["sugerido"]) for f in filas], [("BEL-77", 25, 40)])
+        self.assertEqual(filas[0]["subtotal"], Decimal("17500"))
+        # Las otras pestañas saben qué ya está en la canasta.
+        self.assertEqual(self.fila("BEL-77", ver="pedir")["en_canasta"], 25)
+        self.assertIsNone(self.fila("OTRO", ver="pedir")["en_canasta"])
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "canasta"})
+        self.assertContains(r, "Ya se le pidió")
+        self.assertEqual(r.context["grupos"][0]["proveedor"], "Belina")
+
+    def test_el_excel_de_la_canasta_una_hoja_por_proveedor(self):
+        from openpyxl import load_workbook
+        self.poner(self.bel, 25)
+        self.poner(self.otro, 3)
+        r = self.client.get(reverse("inventario:reponer_excel"), {"ver": "canasta"})
+        self.assertIn("pedido_canasta_", r["Content-Disposition"])
+        wb = load_workbook(BytesIO(r.content))
+        self.assertEqual(wb.sheetnames, ["Resumen", "Belina", "Sin proveedor"])
+        self.assertEqual(wb["Resumen"]["A1"].value, "CANASTA")
+        self.assertEqual((wb["Belina"]["C5"].value, wb["Belina"]["I5"].value), ("Producto BEL-77", 25))
+        self.assertIn("sugería 40", wb["Belina"]["L5"].value)
+        self.assertEqual(wb["Sin proveedor"]["I5"].value, 3)
+
+    def test_ya_se_le_pidio_saca_solo_lo_de_ese_proveedor(self):
+        self.poner(self.bel, 25)
+        self.poner(self.otro, 3)
+        self.client.post(reverse("inventario:reponer_canasta"), {"accion": "sacar", "producto": [self.bel.pk]})
+        from inventario import canasta
+        self.assertEqual(canasta.cantidades(self.empresa), {self.otro.pk: 3})
+        self.client.post(reverse("inventario:reponer_canasta"), {"accion": "sacar"})      # vaciar todo
+        self.assertEqual(canasta.cantidades(self.empresa), {})
+
+    def test_cada_fila_trae_su_boton(self):
+        r = self.client.get(reverse("inventario:reponer"))
+        self.assertContains(r, "🛒 Agregar")
+        self.assertContains(r, 'class="rp-btn cn-pill"')

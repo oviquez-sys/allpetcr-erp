@@ -69,6 +69,9 @@ VISTAS = {
     "agotados": "Agotados",
     "historial": "Ya repuestos",
     "dormido": "No se vende",
+    # La canasta del pedido (11/12/2026, inventario/canasta.py): lo que
+    # ustedes eligieron, con su cantidad. Va de última: es donde se termina.
+    "canasta": "Canasta",
 }
 # Qué trae cada pestaña, en palabras: va arriba del Excel para que nadie
 # confunda el de «Para pedir» con el de «Todo lo vendido» (10/12/2026: Oscar
@@ -81,6 +84,7 @@ EXPLICA = {
     "agotados": "Lo que está en cero, con la decisión de cada uno: volver a pedir, no comprar más o por decidir.",
     "historial": "Lo que se agotó y ya volvió a entrar en esas fechas.",
     "dormido": "Lo que tiene existencia y no se vendió ni una vez en esas fechas.",
+    "canasta": "Lo que ustedes eligieron pedir, con la cantidad que pusieron. El Excel trae una hoja por proveedor.",
 }
 
 
@@ -93,7 +97,11 @@ def nombre_archivo(ver, desde, hasta, proveedor=""):
         t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
         return re.sub(r"[^a-z0-9]+", "_", t.lower()).strip("_")
 
-    partes = [limpio(VISTAS.get(ver, "reponer")), f"{desde:%Y-%m-%d}_al_{hasta:%Y-%m-%d}"]
+    if ver == "canasta":
+        # La canasta no depende de las fechas: lleva la fecha en que se bajó.
+        partes = ["pedido_canasta", f"{timezone.localdate():%Y-%m-%d}"]
+    else:
+        partes = [limpio(VISTAS.get(ver, "reponer")), f"{desde:%Y-%m-%d}_al_{hasta:%Y-%m-%d}"]
     if proveedor:
         partes.append(limpio(proveedor)[:30])
     return "_".join(p for p in partes if p) + ".xlsx"
@@ -172,6 +180,8 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     from catalogo.costos import reposiciones, ultimas_lineas_pagadas
     from catalogo.models import Producto
 
+    from .canasta import cantidades as en_la_canasta
+
     ver = ver if ver in VISTAS else "pedir"
     if ver == "dormido":
         return dormidos(empresa, desde, hasta, proveedor, cubrir)
@@ -194,8 +204,11 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     aviso_de = {}
     for a in avisos:
         aviso_de.setdefault(a.producto_id, a)
+    canasta = en_la_canasta(empresa)
 
-    if ver in ("agotados", "historial"):
+    if ver == "canasta":
+        ids = set(canasta)
+    elif ver in ("agotados", "historial"):
         ids = set(aviso_de)
     elif ver == "vendido":
         ids = set(vendidas)
@@ -245,6 +258,9 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             # Lo que se vende mientras el pedido viene en camino también hay
             # que pedirlo: si no, llega y alcanza para menos de lo elegido.
             pedir = max(math.ceil(diaria * (cubrir + (dias_llegada or 0)) - stock), 0)
+        sugerido = pedir
+        if ver == "canasta":
+            pedir = canasta[p.pk]       # manda lo que pusieron, no el cálculo
         umbral = dias_llegada if dias_llegada is not None else POCOS_DIAS
         if stock <= 0:
             estado = AGOTADO
@@ -269,6 +285,8 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             "diaria": diaria,
             "alcanza": int(alcanza) if alcanza is not None else None,
             "pedir": pedir,
+            "sugerido": sugerido,
+            "en_canasta": canasta.get(p.pk),
             "costo": costo,
             "subtotal": (costo * pedir) if costo and pedir else Decimal("0"),
             "estado": estado,
@@ -283,8 +301,22 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     filas.sort(key=lambda f: (_ORDEN[f["estado"]], -f["pedir"], -f["vendidas"], f["producto"].nombre))
     if ver == "agotados":   # primero los que esperan decisión
         filas.sort(key=lambda f: f["aviso"].decision != Agotamiento.Decision.PENDIENTE)
+    grupos = []
+    if ver == "canasta":    # por proveedor, como se va a pedir
+        filas.sort(key=lambda f: (f["proveedor"] == "", f["proveedor"].lower(), f["producto"].nombre.lower()))
+        por_prov = {}
+        for f in filas:
+            g = por_prov.setdefault(f["proveedor"], {
+                "proveedor": f["proveedor"], "llega": f["llega"], "productos": 0, "unidades": 0,
+                "total": Decimal("0"), "ids": []})
+            g["productos"] += 1
+            g["unidades"] += f["pedir"]
+            g["total"] += f["subtotal"]
+            g["ids"].append(f["producto"].pk)
+        grupos = list(por_prov.values())
     return {
         "filas": filas,
+        "grupos": grupos,
         "ver": ver,
         "desde": desde, "hasta": hasta, "dias_rango": dias_rango,
         "base_desde": base_desde, "base_hasta": base_hasta, "base_distinta": base is not vendidas,
@@ -402,10 +434,13 @@ def excel(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     gris = Font(color="6E6E73", size=10)
     linea = Border(top=Side(style="thin", color="0B3161"))
     periodo = f"Vendido del {desde:%d/%m/%Y} al {hasta:%d/%m/%Y}"
-    regla = f"«Pedir» alcanza para {cubrir} días de venta"
-    if d["base_distinta"]:
-        regla += f" (calculado con lo vendido del {d['base_desde']:%d/%m} al {d['base_hasta']:%d/%m})"
-    regla += ". Cambiá la columna amarilla; los totales se recalculan."
+    if d["ver"] == "canasta":
+        regla = "«Pedir» = la cantidad que pusieron en la canasta. Cambiá la columna amarilla; los totales se recalculan."
+    else:
+        regla = f"«Pedir» alcanza para {cubrir} días de venta"
+        if d["base_distinta"]:
+            regla += f" (calculado con lo vendido del {d['base_desde']:%d/%m} al {d['base_hasta']:%d/%m})"
+        regla += ". Cambiá la columna amarilla; los totales se recalculan."
 
     from compras.models import Proveedor
 
@@ -467,6 +502,8 @@ def excel(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
                 nota.append(a.nota)
             if f["caja"]:
                 nota.append(f"Se pide por caja de {f['caja'].unidades_por_empaque:g}: {f['caja'].nombre}")
+            if d["ver"] == "canasta" and f["sugerido"] != f["pedir"]:
+                nota.append(f"El cálculo sugería {f['sugerido']}")
             ws.append([
                 f["codigo_proveedor"], p.codigo_barras, p.nombre, p.marca,
                 float(f["vendidas"]), float(f["quedan"]), f["alcanza"], f["estado_texto"],
@@ -503,7 +540,7 @@ def excel(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     res.cell(row=res.max_row, column=4).number_format = "#,##0"
     if not d["filas"]:
         res.append([])
-        res.append(["No hay productos con estos filtros."])
+        res.append(["La canasta está vacía." if d["ver"] == "canasta" else "No hay productos con estos filtros."])
     salida = BytesIO()
     wb.save(salida)
     return salida.getvalue()

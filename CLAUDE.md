@@ -894,6 +894,23 @@ Qué reponer (05/11) y Agotados (02/10), con criterios distintos de «pocas».
   hoja Resumen arranca con el NOMBRE DE LA PESTAÑA en grande + qué trae
   (`EXPLICA`) y cada hoja de proveedor dice la pestaña; el botón dice «⬇ Excel de
   «Para pedir»» y bajo las pestañas va la misma explicación.
+- **Canasta del pedido (11/12/2026).** Oscar: que Reponer sea «como un carrito
+  de compras» de la web: agregar lo que se va a pedir con su cantidad, ver la
+  canasta y sacar de ahí el Excel, una hoja por proveedor. Docstring de
+  `inventario/canasta.py` = reglas. `inventario.LineaCanasta` (OneToOne con el
+  producto, cantidad > 0; migración inventario 0010): UNA canasta por empresa,
+  COMPARTIDA (Oscar y Francisco en computadoras distintas), en la base. Cada
+  fila de las pestañas (menos «Ya repuestos» y «No se vende») trae casilla con
+  el «Pedir» calculado + «🛒 Agregar» / «✓ En la canasta» / ✕; POST a
+  `inventario:reponer_canasta` (accion poner/quitar/sacar; JSON con
+  `X-Requested-With: fetch` desde `static/js/canasta.js`, si no vuelve a
+  `volver`, solo rutas locales). Pestaña `ver=canasta` (última, con la cuenta):
+  `datos` toma los ids de la canasta y `pedir` = lo que pusieron (`sugerido` =
+  el cálculo), ordenada y agrupada por proveedor (`grupos`: tarjetas con
+  productos, unidades, total, llegada y «Ya se le pidió: sacarlo de la
+  canasta»), «Vaciar toda la canasta». Excel `pedido_canasta_<hoy>.xlsx`, misma
+  hoja por proveedor, nota «El cálculo sugería N». Nada se borra solo.
+  Pruebas: `test_reponer.CanastaDelPedido`.
 - **No se vende** (pestaña `ver=dormido`, `reponer.dormidos`): con existencia
   y sin una venta en el rango, que ya estaban antes del rango (ni creados ni
   comprados dentro); valor = existencia × costo PROMEDIO (lo que costó lo que

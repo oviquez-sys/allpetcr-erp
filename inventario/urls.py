@@ -15,6 +15,7 @@ urlpatterns = [
     path("etiquetas/marcar-lote/", views.marcar_etiquetas_lote, name="marcar_etiquetas_lote"),
     path("reponer/", views.reponer, name="reponer"),
     path("reponer/excel/", views.reponer_excel, name="reponer_excel"),
+    path("reponer/canasta/", views.reponer_canasta, name="reponer_canasta"),
     # Las tres pantallas viejas llevan a «Reponer» (26/11/2026).
     path("agotados/", views.agotados, name="agotados"),
     path("agotados/excel/", views.agotados_excel, name="agotados_excel"),

@@ -195,3 +195,36 @@ class LoteVencimiento(models.Model):
 
     def __str__(self):
         return f"{self.producto.sku} · {self.cantidad:g} vence {self.fecha_vencimiento:%d/%m/%Y}"
+
+
+class LineaCanasta(models.Model):
+    """Un producto en la canasta del pedido (11/12/2026).
+
+    Pedido de Oscar: que «Reponer» funcione «como un carrito de compras» de la
+    página web: ir agregando lo que se va a pedir, con su cantidad, ver lo que
+    lleva la canasta y sacar de ahí el Excel con una hoja por proveedor.
+
+    Es UNA canasta por empresa, compartida: Oscar y Francisco arman el mismo
+    pedido desde computadoras distintas. Vive en la base y no en el navegador
+    por eso mismo. Un producto está a lo sumo una vez (OneToOne): agregarlo de
+    nuevo cambia la cantidad. Reglas en `inventario/canasta.py`.
+    """
+
+    producto = models.OneToOneField(Producto, on_delete=models.CASCADE, related_name="en_canasta")
+    cantidad = models.PositiveIntegerField()
+    agregado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    creado_en = models.DateTimeField(auto_now_add=True)
+    actualizado_en = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "producto en la canasta del pedido"
+        verbose_name_plural = "canasta del pedido"
+        ordering = ["creado_en", "id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(cantidad__gt=0), name="canasta_cantidad_positiva"),
+        ]
+
+    def __str__(self):
+        return f"{self.cantidad} × {self.producto.sku}"
