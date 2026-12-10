@@ -258,16 +258,50 @@ def cliente_rapido(request):
 def duracion_previa(request):
     """Para la ventanita «¿Cuánto le dura?» del POS (10/12/2026): lo que dijo
     este cliente la última vez de esos mismos alimentos, para proponerlo."""
+    from manada.historial import puede_avisarle
+
     empresa = empresa_actual(request)
-    try:
-        cliente = Cliente.objects.get(pk=int(request.GET.get("cliente") or 0), empresa=empresa)
-        ids = [int(x) for x in (request.GET.get("p") or "").split(",") if x.strip().isdigit()][:20]
-    except (Cliente.DoesNotExist, ValueError):
-        return JsonResponse({"ok": False, "dias": {}})
+    rapidos = list(duracion_alimento.DIAS_RAPIDOS)
+    # Desde el 11/12/2026 se pregunta también SIN cliente: entonces solo van
+    # los botones rápidos y la caja ofrece el aviso pidiendo el WhatsApp.
+    cliente = Cliente.objects.filter(pk=request.GET.get("cliente") or 0, empresa=empresa).first()
+    if cliente is None:
+        return JsonResponse({"ok": True, "dias": {}, "rapidos": rapidos, "avisa": False, "telefono": ""})
+    ids = [int(x) for x in (request.GET.get("p") or "").split(",") if x.strip().isdigit()][:20]
     productos = list(Producto.objects.filter(pk__in=ids, empresa=empresa))
     previos = duracion_alimento.anteriores(cliente, productos)
-    return JsonResponse({"ok": True, "dias": {str(k): v for k, v in previos.items()},
-                         "rapidos": list(duracion_alimento.DIAS_RAPIDOS)})
+    return JsonResponse({"ok": True, "dias": {str(k): v for k, v in previos.items()}, "rapidos": rapidos,
+                         # ¿Ya se le puede escribir? Entonces la caja no vuelve a pedir el número.
+                         "avisa": puede_avisarle(cliente) and bool(cliente.telefono),
+                         "telefono": cliente.telefono})
+
+
+@rol_requerido(CAJERO, GERENTE)
+@require_POST
+def aviso_alimento(request):
+    """«Sí, avísenme» en la ventanita «¿Cuánto le dura?» (11/12/2026): con
+    el WhatsApp (y el nombre si lo quiso dar) reconoce o crea al cliente y le
+    da permiso SOLO para el aviso del alimento. La venta queda a su nombre."""
+    sesion = sesion_abierta_de(request.user)
+    if sesion is None:
+        return JsonResponse({"ok": False, "error": "No tiene una caja abierta."}, status=400)
+    empresa = sesion.sucursal.empresa
+    try:
+        datos = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "Datos inválidos."}, status=400)
+    cliente = None
+    if datos.get("cliente_id"):
+        cliente = Cliente.objects.filter(pk=datos.get("cliente_id"), empresa=empresa, activo=True).first()
+        if cliente is None:
+            return JsonResponse({"ok": False, "error": "No se encontró el cliente de la venta."}, status=400)
+    try:
+        cliente, nuevo = duracion_alimento.activar_avisos(
+            empresa, telefono=str(datos.get("telefono") or ""), nombre=str(datos.get("nombre") or ""),
+            cliente=cliente)
+    except ValidationError as e:
+        return JsonResponse({"ok": False, "error": " ".join(e.messages)}, status=400)
+    return JsonResponse({"ok": True, "nuevo": nuevo, "cliente": _cliente_json(cliente, con_historial=True)})
 
 
 @rol_requerido(CAJERO, GERENTE)

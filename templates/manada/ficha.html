@@ -44,7 +44,8 @@
       <div style="flex:1;min-width:240px">
         <div class="nombre">{{ cliente.nombre }}
           {% if perfil %}<span class="chip oro">🐾 Manada desde {{ perfil.creado_en|date:"d/m/Y" }}</span>
-            {% if acepta %}<span class="chip ok">Acepta promociones</span>{% else %}<span class="chip no">No aceptó promociones</span>{% endif %}{% endif %}</div>
+            {% if acepta %}<span class="chip ok">Acepta promociones</span>{% else %}<span class="chip no">No aceptó promociones</span>{% endif %}{% endif %}
+          {% if cliente.acepta_avisos_alimento %}<span class="chip ok">Quiere el aviso del alimento</span>{% endif %}</div>
         <div class="datos">
           {% if cliente.telefono %}WhatsApp <b>{{ cliente.telefono }}</b>{% else %}Sin WhatsApp{% endif %}
           · {% if cliente.identificacion %}Cédula <b>{{ cliente.identificacion }}</b>{% else %}sin cédula{% endif %}
@@ -91,7 +92,7 @@
           </tr>
           {% endfor %}
         </table></div>
-        {% if not acepta %}<div class="nota">No tiene el botón «Avisar» porque no aceptó recibir mensajes.</div>{% endif %}
+        {% if not acepta and not cliente.acepta_avisos_alimento %}<div class="nota">No tiene el botón «Avisar» porque no aceptó recibir mensajes.</div>{% endif %}
         {% else %}<div class="vacio">No ha comprado alimento ni arena (o todavía no se registró a su nombre).</div>{% endif %}
       </div>
 

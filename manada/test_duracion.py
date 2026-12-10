@@ -10,6 +10,8 @@ fijan estas pruebas:
   WhatsApp; un toque anota el aviso, abre WhatsApp y ya no vuelve a salir.
 - El mensaje dice cuándo se le acaba y NO promete el envío de ₡20.000 (Oscar
   lo dejó para definir después).
+- (11/12/2026) Se pregunta ANTES que el cliente: quien no quiere dar datos
+  puede dar solo su WhatsApp para el aviso, y queda con permiso SOLO para eso.
 """
 import json
 from datetime import timedelta
@@ -80,7 +82,7 @@ class LoQueSeDiceEnLaCaja(BaseHistorial):
         self.client.force_login(self.usuario)
         html = self.client.get(reverse("ventas:pos")).content.decode()
         self.assertIn('"saco": true', html)
-        self.assertIn("¿Cuánto le dura?", html)
+        self.assertIn("¿Le avisamos cuando se le acabe?", html)
 
 
 class SeLeAcaba(BaseHistorial):
@@ -151,3 +153,77 @@ class AvisarHoy(BaseHistorial):
         call_command("reporte_diario", destinatarios="dueno@allpetcr.com", stdout=open("/dev/null", "w"))
         self.assertIn("María Rodríguez Solís", mail.outbox[-1].body)
         self.assertIn("Avisar hoy", mail.outbox[-1].body)
+
+
+class AvisoSinDarDatos(BaseHistorial):
+    """11/12/2026. Oscar: «hay clientes que no quieren dar datos y por ende no
+    me da la opción». El aviso se ofrece antes de pedir el cliente."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.usuario)
+
+    def avisar(self, **datos):
+        return self.client.post(reverse("ventas:aviso_alimento"), content_type="application/json",
+                                data=json.dumps(datos)).json()
+
+    def test_solo_con_el_whatsapp_se_crea_y_queda_con_permiso_solo_del_aviso(self):
+        r = self.avisar(telefono="70001122")
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["nuevo"])
+        from ventas.models import Cliente
+        c = Cliente.objects.get(pk=r["cliente"]["id"])
+        self.assertEqual((c.nombre, c.telefono), ("Cliente sin nombre (7000-1122)", "7000-1122"))
+        self.assertTrue(c.acepta_avisos_alimento)
+        self.assertIsNotNone(c.avisos_alimento_en)
+        self.assertFalse(hasattr(c, "manada"))          # no es miembro ni acepta promociones
+        self.assertEqual(h.primer_nombre(c), "")
+
+    def test_el_numero_de_un_cliente_que_ya_existe_lo_reconoce(self):
+        r = self.avisar(telefono="+506 8888 1234", nombre="Otra Persona")
+        self.assertFalse(r["nuevo"])
+        self.assertEqual(r["cliente"]["id"], self.maria.pk)
+        self.maria.refresh_from_db()
+        self.assertEqual(self.maria.nombre, "María Rodríguez Solís")   # el nombre no se pisa
+        self.assertTrue(self.maria.acepta_avisos_alimento)
+
+    def test_con_cliente_elegido_le_pone_el_numero_pero_no_el_de_otro(self):
+        from ventas.models import Cliente
+        pedro = Cliente.objects.create(empresa=self.empresa, nombre="Pedro Mora")
+        r = self.avisar(telefono="7111-2233", cliente_id=pedro.pk)
+        self.assertTrue(r["ok"], r)
+        pedro.refresh_from_db()
+        self.assertEqual(pedro.telefono, "7111-2233")
+        r = self.avisar(telefono="8888-1234", cliente_id=pedro.pk)
+        self.assertFalse(r["ok"])
+        self.assertIn("María", r["error"])
+
+    def test_numero_incompleto_no(self):
+        self.assertFalse(self.avisar(telefono="8888")["ok"])
+
+    def test_sin_cliente_la_caja_igual_recibe_los_botones(self):
+        d = self.client.get(reverse("ventas:duracion_previa"), {"cliente": "", "p": str(self.comida.pk)}).json()
+        self.assertEqual((d["ok"], d["avisa"], d["dias"]), (True, False, {}))
+        self.assertIn(30, d["rapidos"])
+
+    def test_si_ya_tiene_permiso_no_se_le_vuelve_a_pedir(self):
+        self.miembro(self.maria)
+        d = self.client.get(reverse("ventas:duracion_previa"), {"cliente": self.maria.pk, "p": ""}).json()
+        self.assertEqual((d["avisa"], d["telefono"]), (True, "8888-1234"))
+
+    def test_sale_en_avisar_hoy_con_un_saludo_sin_nombre(self):
+        r = self.avisar(telefono="70001122")
+        from ventas.models import Cliente
+        c = Cliente.objects.get(pk=r["cliente"]["id"])
+        f = self.venta_de_comida(c, hace_dias=27)
+        duracion.registrar(factura=FacturaVenta.objects.get(pk=f.pk), duraciones={str(self.comida.pk): 30})
+        pendientes, _ = h.avisar_hoy(self.empresa)
+        self.assertEqual([p.cliente for p in pendientes], [c])
+        msg = h.mensaje_recordatorio(c, pendientes[0].consumible)
+        self.assertTrue(msg.startswith("Hola, ¿cómo está?"), msg)
+
+    def test_la_caja_pregunta_antes_que_el_cliente(self):
+        html = self.client.get(reverse("ventas:pos")).content.decode()
+        cobrar = html[html.index("async function cobrar("):]
+        self.assertLess(cobrar.index("faltaDuracion()"), cobrar.index("faltaCliente()"))
+        self.assertIn("No quiere aviso", html)

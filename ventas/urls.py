@@ -11,6 +11,7 @@ urlpatterns = [
     path("cliente-rapido/", views.cliente_rapido, name="cliente_rapido"),
     path("cupon/", views.cupon, name="cupon"),
     path("duracion-previa/", views.duracion_previa, name="duracion_previa"),
+    path("aviso-alimento/", views.aviso_alimento, name="aviso_alimento"),
     path("manada-rapido/", views.manada_rapido, name="manada_rapido"),
     path("campana/cliente/", views.campana_cliente, name="campana_cliente"),
     path("campana/inscribir/", views.campana_inscribir, name="campana_inscribir"),

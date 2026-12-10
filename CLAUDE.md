@@ -1130,7 +1130,22 @@ API paga); la línea de envío en compras > ₡20.000 queda FUERA hasta definirl
   ni el de bienvenida). Falta que Oscar abra Resend (TIQ-06) y cargar esas
   variables en el servicio web Y en el trabajo (o a nivel de app). Ojo: en las pantallas de Manada el nombre
   `pendientes` ya es la cuenta de duplicados de `_pestanas.html`.
-- Pruebas: `manada/test_duracion.py`.
+- **Antes que el cliente (11/12/2026).** Oscar: «hay clientes que no quieren
+  dar datos y por ende no me da la opción». Ahora `faltaDuracion` va ANTES de
+  `faltaCliente` (en `cobrar`, `pedirEfectivo` y `pedirMixto`) y no exige
+  cliente. La ventanita es una oferta: «¿Le avisamos cuando se le acabe?» →
+  días + «Su WhatsApp para el aviso» (+ nombre opcional si no hay cliente) →
+  «Avisarle y cobrar» llama `ventas:aviso_alimento` → `duracion.activar_avisos`
+  (reconoce por teléfono o crea «Cliente sin nombre (8888-8888)»; con cliente
+  elegido le pone ese número salvo que sea de OTRO cliente). Permiso propio
+  `Cliente.acepta_avisos_alimento` / `avisos_alimento_en` (migración ventas
+  0015), aparte de `acepta_promociones` (Ley 8968): no lo hace miembro ni le
+  da cupón. `historial.puede_avisarle` = promociones O aviso (Avisar hoy,
+  Recordatorios y la ficha). «No quiere aviso» sigue a «¿A nombre de quién?».
+  Si ya tiene permiso, solo confirma «✓ Le avisamos al …» (`duracion_previa`
+  manda `avisa` y `telefono`). Lo contestado viaja con la venta en espera
+  (`dura` en `nuevaVenta`). Saludo sin nombre: «Hola, ¿cómo está?».
+- Pruebas: `manada/test_duracion.py` (`AvisoSinDarDatos`).
 
 ## Cierre de caja contando billetes y monedas (14/10/2026)
 

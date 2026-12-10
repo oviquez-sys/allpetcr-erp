@@ -49,6 +49,14 @@ class Cliente(models.Model):
     activo = models.BooleanField(default=True)
     como_nos_conocio = models.CharField("¿cómo nos conoció?", max_length=3, choices=ComoNosConocio.choices,
                                         blank=True)
+    # Permiso SOLO para el aviso de que se le acaba el alimento (11/12/2026,
+    # manada/duracion.py). Va aparte de «acepta promociones» de la manada: el
+    # cliente que dice «sí, avísenme» no está aceptando ofertas (Ley 8968).
+    acepta_avisos_alimento = models.BooleanField(
+        "acepta el aviso de alimento", default=False,
+        help_text="Dijo en la caja que sí quiere que le escribamos por WhatsApp cuando se le esté acabando.",
+    )
+    avisos_alimento_en = models.DateTimeField("aceptó el aviso el", null=True, blank=True)
     creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -65,7 +65,7 @@ def ficha(request, cliente_id):
     resumen = h.resumir(compras)
     for item in items:
         item.enlace = (h.enlace_whatsapp(cliente.telefono, h.mensaje_recordatorio(cliente, item))
-                       if acepta and item.se_acaba else "")
+                       if h.puede_avisarle(cliente) and item.se_acaba else "")
     duplicados = (PosibleDuplicado.objects.filter(resolucion="")
                   .filter(Q(cliente=cliente) | Q(otro=cliente)).select_related("cliente", "otro"))
     for d in duplicados:
@@ -76,7 +76,7 @@ def ficha(request, cliente_id):
         "dias_desde": (hoy - resumen.ultima).days if resumen.ultima else None,
         "mascotas": Mascota.objects.filter(cliente=cliente), "duplicados": duplicados,
         "cupon": cliente.cupones.filter(tipo="BIE").first(),
-        "whatsapp": h.enlace_whatsapp(cliente.telefono, f"Hola {h.primer_nombre(cliente)}, "),
+        "whatsapp": h.enlace_whatsapp(cliente.telefono, f"Hola {h.primer_nombre(cliente)}, ".replace("Hola , ", "Hola, ")),
         "inicial": "".join(p[0] for p in cliente.nombre.split()[:2]).upper(),
     })
 

@@ -21,6 +21,14 @@ nombres con lata, pouch, sobre o húmedo. Los de peces y tortugas cuelgan de
 Cómo se usa el dato: `historial.consumibles` toma la duración declarada de la
 ÚLTIMA compra de ese alimento por encima del ritmo calculado, porque la dijo
 el dueño. Sin duración declarada, sigue el ritmo (dos compras o más).
+
+Se pregunta ANTES que el cliente (11/12/2026). Oscar: «hay clientes que no
+quieren dar datos y por ende no me da la opción». La pregunta pasó a ser una
+oferta: «¿le avisamos por WhatsApp 3 días antes de que se le acabe?». Si dice
+que sí, basta su WhatsApp (el nombre es opcional) y queda reconocido o creado
+como cliente con permiso SOLO para ese aviso (`Cliente.acepta_avisos_alimento`,
+aparte de «acepta promociones»: Ley 8968). `activar_avisos` es la única
+puerta. Si dice que no, la caja sigue con «¿A nombre de quién?» como siempre.
 """
 import re
 from datetime import timedelta
@@ -30,6 +38,9 @@ from django.db import transaction
 
 
 DIAS_RAPIDOS = (15, 21, 30, 45, 60)
+# Nombre de quien solo dio su WhatsApp para el aviso. `historial.primer_nombre`
+# lo reconoce y el mensaje sale sin nombre («Hola, ¿cómo está?»).
+SIN_NOMBRE = "Cliente sin nombre"
 DIAS_MAXIMO = 365
 NO_ES_SACO = re.compile(r"\blatas?\b|pouch|\bsobres?\b|h[uú]med", re.IGNORECASE)
 
@@ -127,3 +138,57 @@ def corregir(*, duracion, dias) -> None:
 
 def se_acaba(duracion):
     return duracion.fecha + timedelta(days=duracion.dias)
+
+
+def activar_avisos(empresa, *, telefono, nombre="", cliente=None):
+    """El cliente dijo «sí, avísenme» en la caja: queda con permiso para el
+    aviso del alimento y con ese WhatsApp. Devuelve (cliente, nuevo).
+
+    - Con `cliente` (ya elegido en la venta): si no tenía teléfono, se le
+      pone este; si tenía otro, se cambia (lo está diciendo él en persona),
+      salvo que ese número sea de OTRO cliente: ahí se frena, porque los
+      avisos de uno le llegarían al otro.
+    - Sin cliente: se busca por ese teléfono (últimos 8 dígitos). Si no hay
+      nadie, se crea con el nombre que dio o, si no quiso, «Cliente sin
+      nombre (8888-8888)».
+    """
+    from django.utils import timezone
+
+    from ventas.models import Cliente
+
+    from .identificar import avisar_si_mismo_nombre, por_telefono, solo_digitos
+
+    digitos = solo_digitos(telefono)
+    if len(digitos) < 8:
+        raise ValidationError("Escriba el WhatsApp completo (8 dígitos).")
+    if len(digitos) == 8:
+        telefono = f"{digitos[:4]}-{digitos[4:]}"
+    else:
+        telefono = (telefono or "").strip()[:30]
+    nombre = " ".join((nombre or "").split())[:150]
+
+    with transaction.atomic():
+        dueno = por_telefono(empresa, telefono)
+        nuevo = False
+        if cliente is not None:
+            if dueno is not None and dueno.pk != cliente.pk:
+                raise ValidationError(f"Ese WhatsApp ya es de otro cliente ({dueno.nombre}). Revise el número.")
+            cliente = Cliente.objects.select_for_update().get(pk=cliente.pk, empresa=empresa)
+            if solo_digitos(cliente.telefono)[-8:] != digitos[-8:]:
+                cliente.telefono = telefono
+        elif dueno is not None:
+            cliente = Cliente.objects.select_for_update().get(pk=dueno.pk)
+        else:
+            cliente = Cliente.objects.create(
+                empresa=empresa, telefono=telefono,
+                nombre=nombre or f"{SIN_NOMBRE} ({telefono})",
+            )
+            nuevo = True
+        if not nuevo and nombre and cliente.nombre.startswith(SIN_NOMBRE):
+            cliente.nombre = nombre       # la vez pasada no lo dio; hoy sí
+        cliente.acepta_avisos_alimento = True
+        cliente.avisos_alimento_en = timezone.now()
+        cliente.save()
+    if nuevo and nombre:
+        avisar_si_mismo_nombre(cliente, "Caja · aviso de alimento")
+    return cliente, nuevo

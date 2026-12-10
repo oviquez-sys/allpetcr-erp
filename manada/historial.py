@@ -258,7 +258,19 @@ def enlace_whatsapp(telefono, mensaje):
 
 
 def primer_nombre(cliente):
-    return (cliente.nombre or "").split()[0].capitalize() if cliente.nombre else ""
+    from .duracion import SIN_NOMBRE
+
+    if not cliente.nombre or cliente.nombre.startswith(SIN_NOMBRE):
+        return ""
+    return cliente.nombre.split()[0].capitalize()
+
+
+def puede_avisarle(cliente) -> bool:
+    """Permiso para escribirle por el alimento: aceptó promociones en la
+    manada, o dijo «sí, avísenme» en la caja (11/12/2026, Ley 8968)."""
+    if getattr(cliente, "acepta_avisos_alimento", False):
+        return True
+    return bool(getattr(getattr(cliente, "manada", None), "acepta_promociones", False))
 
 
 def mascota_para(cliente, producto):
@@ -291,7 +303,8 @@ def mensaje_recordatorio(cliente, consumible):
     apartarlo. La línea de envío gratis en compras de más de ₡20.000 queda
     afuera hasta que Oscar la defina."""
     mascota = mascota_para(cliente, consumible.producto)
-    saludo = f"Hola {primer_nombre(cliente)}" + (f", ¿cómo está {mascota}?" if mascota else ", ¿cómo está?")
+    nombre = primer_nombre(cliente)
+    saludo = ("Hola " + nombre if nombre else "Hola") + (f", ¿cómo está {mascota}?" if mascota else ", ¿cómo está?")
     cuando = cuando_se_acaba(consumible.dias_para)
     se = "ya se le acabó" if cuando == "ya" else f"{cuando} se le acaba"
     return (f"{saludo} Le escribimos de AllPetcr.com: {se} su {consumible.producto.nombre}. "
@@ -335,7 +348,7 @@ def recordatorios(empresa, dias=7, hoy=None):
     dichas = declaradas([c.pk for c in clientes])
     filas = []
     for cliente in clientes:
-        acepta = bool(getattr(getattr(cliente, "manada", None), "acepta_promociones", False))
+        acepta = puede_avisarle(cliente)
         for item in consumibles(compras.get(cliente.pk, []), hoy, dichas.get(cliente.pk)):
             if item.se_acaba is None or not (-DIAS_OLVIDADO <= item.dias_para <= dias):
                 continue

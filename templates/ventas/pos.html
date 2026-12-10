@@ -244,6 +244,9 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.35)}
 .dura-btns button{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:600;cursor:pointer}
 .dura-btns button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 .dura-btns input{width:84px;padding:9px 8px;border-radius:10px;border:1px solid var(--line);font-size:14.5px;text-align:center}
+.dura-aviso{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}
+.dura-aviso .ya{font-size:14.5px;padding:8px 0;color:#1d6b3a}
+.dura-aviso label span{font-weight:400}
 .dlg .rapidos{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .dlg .rapidos button{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px}
 .dlg video{width:100%;border-radius:14px;background:#000;aspect-ratio:4/3;object-fit:cover}
@@ -584,10 +587,20 @@ dialog.dlg.ancho{max-width:640px}
 
 <dialog class="dlg" id="dlgDura" aria-labelledby="tDura">
   <form method="dialog" id="frmDura">
-    <h2 id="tDura">¿Cuánto le dura?</h2>
-    <div class="sub">Preguntale al cliente cuántos días le dura el alimento. Le avisamos por WhatsApp 3 días antes de que se le acabe. Si no sabe, tocá «Saltar».</div>
+    <h2 id="tDura">¿Le avisamos cuando se le acabe?</h2>
+    <div class="sub">Preguntale cuántos días le dura el alimento y si quiere que le escribamos por WhatsApp 3 días antes de que se le acabe.</div>
     <div id="duraFilas"></div>
-    <div class="acc"><button type="button" id="duraSaltar">Saltar</button><button class="pri" id="duraOk">Listo, cobrar</button></div>
+    <div class="dura-aviso">
+      <div class="ya" id="duraYa" hidden>✓ Le avisamos al <b id="duraTelYa"></b></div>
+      <div id="duraPide">
+        <label for="duraTel">Su WhatsApp para el aviso</label>
+        <input id="duraTel" autocomplete="off" inputmode="tel" placeholder="8888-8888">
+        <div id="duraNomFila"><label for="duraNom">Nombre <span>(si lo quiere dar)</span></label>
+        <input id="duraNom" autocomplete="off"></div>
+      </div>
+    </div>
+    <div class="err" id="duraErr"></div>
+    <div class="acc"><button type="button" id="duraSaltar">No quiere aviso</button><button class="pri" id="duraOk">Avisarle y cobrar</button></div>
   </form>
 </dialog>
 
@@ -1108,6 +1121,7 @@ document.querySelectorAll('dialog').forEach(d => d.addEventListener('close', () 
 // más, no un paso más.
 function pedirEfectivo(){
   if (cobrando || !listoParaCobrar()) return;
+  if (faltaDuracion()){ pedirDuracion(pedirEfectivo); return; }
   if (faltaCliente()){ pedirCliente(pedirEfectivo); return; }
   const total = totalCobrar();
   document.getElementById('efeTotal').textContent = fmt(total);
@@ -1156,6 +1170,7 @@ document.getElementById('frmEfectivo').addEventListener('submit', e => {
 // Pago mixto (VEN-04): efectivo + tarjeta + SINPE, sumando exacto.
 function pedirMixto(){
   if (cobrando || !listoParaCobrar()) return;
+  if (faltaDuracion()){ pedirDuracion(pedirMixto); return; }
   if (faltaCliente()){ pedirCliente(pedirMixto); return; }
   document.getElementById('mixTotal').textContent = fmt(totalCobrar());
   ['mixEFE','mixTAR','mixSIN'].forEach(i => document.getElementById(i).value = '');
@@ -1189,8 +1204,8 @@ async function cobrar(medio, extra = {}){
   const clienteId = document.getElementById('cliente').value;
   if (medio === 'CRE' && !clienteId){ msg("Para fiar, elegí primero el cliente arriba.", true); return; }
   if (medio === 'CRE' && envio){ msg("El envío no se puede fiar: quitalo o cobrá la venta con otro medio.", true); return; }
-  if (faltaCliente()){ pedirCliente(() => cobrar(medio, extra)); return; }
   if (faltaDuracion()){ pedirDuracion(() => cobrar(medio, extra)); return; }
+  if (faltaCliente()){ pedirCliente(() => cobrar(medio, extra)); return; }
   cobrando = true;
   if (!clave) clave = nuevaClave();
   document.querySelectorAll('.pagos button, #btnCredito, #btnCambioOk').forEach(b=>b.disabled=true);
@@ -1568,15 +1583,20 @@ document.getElementById('quienNuevo').addEventListener('click', () => {
 // el cobro pendiente antes de que llegue este evento.
 document.getElementById('dlgQuien').addEventListener('close', () => { setTimeout(() => { cobroPendiente = null; }, 0); });
 // --- ¿Cuánto le dura? (10/12/2026, manada/duracion.py) ----------------------
-// Con un cliente identificado y un saco o bolsa de alimento seco en la venta,
-// antes de cobrar se pregunta cuántos días le dura (se puede saltar). Lo
-// contestado vale para ESE cliente y ESOS sacos: si cambia alguno (otra venta
-// en espera, otro cliente, otro saco), se vuelve a preguntar.
+// Con un saco o bolsa de alimento seco en la venta, antes de cobrar se
+// pregunta cuántos días le dura y se OFRECE el aviso por WhatsApp. Desde el
+// 11/12/2026 va ANTES de «¿A nombre de quién?» y no exige cliente (Oscar: «hay
+// clientes que no quieren dar datos y no me da la opción»): si quiere el
+// aviso, basta su WhatsApp y queda reconocido o creado con permiso SOLO para
+// ese aviso (`ventas:aviso_alimento`). Lo contestado vale para ESTA venta y
+// ESOS sacos (se guarda con la venta en espera); si cambian, se vuelve a
+// preguntar.
 let dura = null;   // {firma, dias: {producto_id: días}}
+let duraYaAvisa = false;
 function sacosEnVenta(){ return Object.keys(carrito).filter(id => porId[id] && porId[id].saco && carrito[id].cantidad > 0).sort(); }
-function firmaDura(){ return document.getElementById('cliente').value + '|' + sacosEnVenta().join(','); }
+function firmaDura(){ return sacosEnVenta().join(','); }
 function faltaDuracion(){
-  if (devuelve || !document.getElementById('cliente').value || !sacosEnVenta().length) return false;
+  if (devuelve || !sacosEnVenta().length) return false;
   return !dura || dura.firma !== firmaDura();
 }
 function duracionesParaEnviar(){ return (dura && dura.firma === firmaDura()) ? dura.dias : null; }
@@ -1584,11 +1604,12 @@ let duraSigue = null;
 async function pedirDuracion(seguir){
   duraSigue = seguir;
   const ids = sacosEnVenta(), cont = document.getElementById('duraFilas');
-  let previos = {}, rapidos = [15, 21, 30, 45, 60];
+  const clienteId = document.getElementById('cliente').value;
+  let previos = {}, rapidos = [15, 21, 30, 45, 60], avisa = false, tel = '';
   try {
-    const r = await fetch(`{% url 'ventas:duracion_previa' %}?cliente=${encodeURIComponent(document.getElementById('cliente').value)}&p=${ids.join(',')}`);
+    const r = await fetch(`{% url 'ventas:duracion_previa' %}?cliente=${encodeURIComponent(clienteId)}&p=${ids.join(',')}`);
     const d = await r.json();
-    if (d.ok){ previos = d.dias || {}; rapidos = d.rapidos || rapidos; }
+    if (d.ok){ previos = d.dias || {}; rapidos = d.rapidos || rapidos; avisa = !!d.avisa; tel = d.telefono || ''; }
   } catch(_){ /* sin la sugerencia igual se pregunta */ }
   cont.textContent = '';
   ids.forEach(id => {
@@ -1606,7 +1627,28 @@ async function pedirDuracion(seguir){
     btns.appendChild(inp); fila.appendChild(btns); cont.appendChild(fila);
     if (previos[id]){ inp.value = previos[id]; inp.dispatchEvent(new Event('input')); }
   });
+  // El aviso: si ya tiene permiso y WhatsApp, solo se confirma; si no, se
+  // pide el número (y el nombre, solo cuando todavía no hay cliente).
+  duraYaAvisa = avisa;
+  document.getElementById('duraYa').hidden = !avisa;
+  document.getElementById('duraTelYa').textContent = tel;
+  document.getElementById('duraPide').hidden = avisa;
+  document.getElementById('duraNomFila').hidden = !!clienteId;
+  document.getElementById('duraTel').value = avisa ? '' : (tel || (pedidoWeb && pedidoWeb.telefono) || '');
+  document.getElementById('duraNom').value = (!clienteId && pedidoWeb && pedidoWeb.nombre) || '';
+  document.getElementById('duraErr').textContent = '';
+  document.getElementById('duraSaltar').textContent = avisa ? 'Saltar' : 'No quiere aviso';
+  document.getElementById('duraOk').textContent = avisa ? 'Listo, cobrar' : 'Avisarle y cobrar';
+  document.getElementById('duraOk').disabled = false;
   document.getElementById('dlgDura').showModal();
+}
+function diasElegidos(){
+  const dias = {};
+  document.querySelectorAll('#duraFilas .dura-fila').forEach(f => {
+    const v = parseInt(f.querySelector('input').value, 10);
+    if (v >= 1 && v <= 365) dias[f.dataset.id] = v;
+  });
+  return dias;
 }
 function seguirDura(dias){
   dura = {firma: firmaDura(), dias};
@@ -1614,16 +1656,32 @@ function seguirDura(dias){
   document.getElementById('dlgDura').close();
   if (f) setTimeout(f, 0);
 }
-document.getElementById('frmDura').addEventListener('submit', e => {
+document.getElementById('frmDura').addEventListener('submit', async e => {
   e.preventDefault();
-  const dias = {};
-  document.querySelectorAll('#duraFilas .dura-fila').forEach(f => {
-    const v = parseInt(f.querySelector('input').value, 10);
-    if (v >= 1 && v <= 365) dias[f.dataset.id] = v;
-  });
-  seguirDura(dias);
+  const dias = diasElegidos(), err = document.getElementById('duraErr');
+  if (duraYaAvisa){ seguirDura(dias); return; }
+  if (!Object.keys(dias).length){ err.textContent = 'Elegí cuántos días le dura: sin eso no sabemos cuándo avisarle.'; return; }
+  const tel = document.getElementById('duraTel').value.trim();
+  if (tel.replace(/\D/g, '').length < 8){ err.textContent = 'Escribí su WhatsApp (8 dígitos), o tocá «No quiere aviso».'; document.getElementById('duraTel').focus(); return; }
+  const ok = document.getElementById('duraOk');
+  ok.disabled = true; err.textContent = 'Guardando…';
+  try {
+    const r = await fetch("{% url 'ventas:aviso_alimento' %}", {method:'POST',
+      headers:{'Content-Type':'application/json','X-CSRFToken':'{{ csrf_token }}'},
+      body: JSON.stringify({telefono: tel, nombre: document.getElementById('duraNom').value.trim(),
+                            cliente_id: document.getElementById('cliente').value || null})});
+    const d = await r.json();
+    if (!d.ok){ err.textContent = d.error || 'No se pudo guardar.'; ok.disabled = false; return; }
+    if (!cupon) clienteReconocido = Object.assign({}, d.cliente, {aviso: ''});
+    elegirCliente(d.cliente);
+    pintarCupon(); pintar();
+    msg(`🔔 Le avisamos a ${d.cliente.nombre} 3 días antes de que se le acabe.`);
+    seguirDura(dias);
+  } catch(_){ err.textContent = 'No se pudo conectar con el ERP. Revisá la conexión.'; ok.disabled = false; }
 });
-document.getElementById('duraSaltar').addEventListener('click', () => seguirDura({}));
+// «No quiere aviso»: los días igual se guardan si después da su cédula o
+// WhatsApp en «¿A nombre de quién?». «Saltar» (ya tenía el aviso): no sabe.
+document.getElementById('duraSaltar').addEventListener('click', () => seguirDura(duraYaAvisa ? {} : diasElegidos()));
 // Esc o cerrar sin contestar: no se cobra (igual que «¿A nombre de quién?»).
 document.getElementById('dlgDura').addEventListener('close', () => { setTimeout(() => { duraSigue = null; }, 0); });
 
@@ -1752,7 +1810,7 @@ let activa = 0;
 const CLAVE_LOCAL = 'allpetcr.pos.ventas';
 function nuevaVenta(){
   return {carrito:{}, cupon:null, clienteReconocido:null, clientePorCasilla:false, cliente:'', clave:null, redondeo:null,
-          pedidoWeb:null, devuelve:null, envio:null};
+          pedidoWeb:null, devuelve:null, envio:null, dura:null};
 }
 function ventaVacia(v){ return !Object.keys(v.carrito).length && !v.cupon && !v.clienteReconocido && !v.cliente && !v.devuelve; }
 // Unidades de un producto apartadas en las OTRAS ventas: no se pueden vender
@@ -1762,7 +1820,7 @@ function enEspera(id){
 }
 function guardarActiva(){
   Object.assign(ventas[activa], {carrito, cupon, clienteReconocido, clientePorCasilla,
-                                 cliente: document.getElementById('cliente').value, clave, redondeo, pedidoWeb, devuelve, envio});
+                                 cliente: document.getElementById('cliente').value, clave, redondeo, pedidoWeb, devuelve, envio, dura});
 }
 function totalDeVenta(v){
   const antes = [carrito, cupon, redondeo, devuelve, envio];
@@ -1812,6 +1870,7 @@ function cargarVenta(i, enfocar = true){
   carrito = v.carrito; cupon = v.cupon; clienteReconocido = v.clienteReconocido; sinClienteMotivo = '';
   clientePorCasilla = v.clientePorCasilla; clave = v.clave; redondeo = v.redondeo || null;
   envio = v.envio || null;
+  dura = v.dura || null;
   pedidoWeb = v.pedidoWeb || null;
   devuelve = v.devuelve || null;
   document.getElementById('cliente').value = v.cliente || '';
