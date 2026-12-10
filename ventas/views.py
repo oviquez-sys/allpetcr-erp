@@ -266,11 +266,15 @@ def duracion_previa(request):
     # los botones rápidos y la caja ofrece el aviso pidiendo el WhatsApp.
     cliente = Cliente.objects.filter(pk=request.GET.get("cliente") or 0, empresa=empresa).first()
     if cliente is None:
-        return JsonResponse({"ok": True, "dias": {}, "rapidos": rapidos, "avisa": False, "telefono": ""})
+        return JsonResponse({"ok": True, "dias": {}, "segun_compras": {}, "rapidos": rapidos,
+                             "avisa": False, "telefono": ""})
     ids = [int(x) for x in (request.GET.get("p") or "").split(",") if x.strip().isdigit()][:20]
     productos = list(Producto.objects.filter(pk__in=ids, empresa=empresa))
     previos = duracion_alimento.anteriores(cliente, productos)
+    # Lo que dice su historial de compras (11/12/2026): desde la 2.ª compra.
+    segun = duracion_alimento.segun_compras(cliente, productos)
     return JsonResponse({"ok": True, "dias": {str(k): v for k, v in previos.items()}, "rapidos": rapidos,
+                         "segun_compras": {str(k): v for k, v in segun.items()},
                          # ¿Ya se le puede escribir? Entonces la caja no vuelve a pedir el número.
                          "avisa": puede_avisarle(cliente) and bool(cliente.telefono),
                          "telefono": cliente.telefono})

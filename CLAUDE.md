@@ -1145,7 +1145,20 @@ API paga); la línea de envío en compras > ₡20.000 queda FUERA hasta definirl
   Si ya tiene permiso, solo confirma «✓ Le avisamos al …» (`duracion_previa`
   manda `avisa` y `telefono`). Lo contestado viaja con la venta en espera
   (`dura` en `nuevaVenta`). Saludo sin nombre: «Hola, ¿cómo está?».
-- Pruebas: `manada/test_duracion.py` (`AvisoSinDarDatos`).
+- **Avisar hoy = solo sacos (11/12/2026).** Oscar, con la lista en producción:
+  «eran recordatorios viejos pero de alimentos húmedos». `avisar_hoy` heredaba
+  todo Recordatorios (latas, pouches, arena, y lo vencido hasta 45 días). Ahora
+  filtra con `duracion.producto_es_saco` y saca lo que se acabó hace más de
+  `DIAS_VENCIDO_AVISO` = 7 días. Recordatorios sigue igual (todo).
+- **Según sus compras (11/12/2026).** Oscar: «llevar un control de cada cuánto
+  compra el cliente y automatizarlo». `duracion.segun_compras`: desde la 2.ª
+  compra, lo que se llevó antes ÷ días hasta HOY = lo que come por día; el saco
+  de hoy ÷ eso = días (en kilos si todas las bolsas lo dicen; misma fórmula =
+  mismo alimento). `duracion_previa` lo manda como `segun_compras` y la caja lo
+  propone YA MARCADO («Según sus compras, le dura unos N días»), por encima de
+  lo que dijo la vez pasada. Es propuesta: si compró en otro lado, sale de más.
+- Pruebas: `manada/test_duracion.py` (`AvisoSinDarDatos`, `AvisarHoySoloSacos`,
+  `SegunSusCompras`).
 
 ## Cierre de caja contando billetes y monedas (14/10/2026)
 

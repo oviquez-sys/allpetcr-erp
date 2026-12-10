@@ -1605,17 +1605,22 @@ async function pedirDuracion(seguir){
   duraSigue = seguir;
   const ids = sacosEnVenta(), cont = document.getElementById('duraFilas');
   const clienteId = document.getElementById('cliente').value;
-  let previos = {}, rapidos = [15, 21, 30, 45, 60], avisa = false, tel = '';
+  let previos = {}, segun = {}, rapidos = [15, 21, 30, 45, 60], avisa = false, tel = '';
   try {
     const r = await fetch(`{% url 'ventas:duracion_previa' %}?cliente=${encodeURIComponent(clienteId)}&p=${ids.join(',')}`);
     const d = await r.json();
-    if (d.ok){ previos = d.dias || {}; rapidos = d.rapidos || rapidos; avisa = !!d.avisa; tel = d.telefono || ''; }
+    if (d.ok){ previos = d.dias || {}; segun = d.segun_compras || {}; rapidos = d.rapidos || rapidos; avisa = !!d.avisa; tel = d.telefono || ''; }
   } catch(_){ /* sin la sugerencia igual se pregunta */ }
   cont.textContent = '';
   ids.forEach(id => {
     const fila = document.createElement('div'); fila.className = 'dura-fila'; fila.dataset.id = id;
     const nom = document.createElement('div'); nom.className = 'nom'; nom.textContent = porId[id].nombre; fila.appendChild(nom);
-    if (previos[id]){ const a = document.createElement('div'); a.className = 'antes'; a.textContent = `La vez pasada dijo ${previos[id]} días.`; fila.appendChild(a); }
+    // Lo que MIDE su historial de compras va primero (11/12/2026): es lo que
+    // pasa de verdad; lo que dijo la vez pasada queda como referencia.
+    const nota = [];
+    if (segun[id]) nota.push(`Según sus compras, le dura unos ${segun[id]} días.`);
+    if (previos[id]) nota.push(`La vez pasada dijo ${previos[id]} días.`);
+    if (nota.length){ const a = document.createElement('div'); a.className = 'antes'; a.textContent = nota.join(' '); fila.appendChild(a); }
     const btns = document.createElement('div'); btns.className = 'dura-btns';
     const inp = document.createElement('input'); inp.type = 'number'; inp.min = 1; inp.max = 365; inp.placeholder = 'otro'; inp.setAttribute('aria-label', 'Días');
     rapidos.forEach(n => {
@@ -1625,7 +1630,8 @@ async function pedirDuracion(seguir){
     });
     inp.addEventListener('input', () => btns.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === inp.value)));
     btns.appendChild(inp); fila.appendChild(btns); cont.appendChild(fila);
-    if (previos[id]){ inp.value = previos[id]; inp.dispatchEvent(new Event('input')); }
+    const propuesta = segun[id] || previos[id];
+    if (propuesta){ inp.value = propuesta; inp.dispatchEvent(new Event('input')); }
   });
   // El aviso: si ya tiene permiso y WhatsApp, solo se confirma; si no, se
   // pide el número (y el nombre, solo cuando todavía no hay cliente).

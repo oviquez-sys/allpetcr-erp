@@ -227,3 +227,64 @@ class AvisoSinDarDatos(BaseHistorial):
         cobrar = html[html.index("async function cobrar("):]
         self.assertLess(cobrar.index("faltaDuracion()"), cobrar.index("faltaCliente()"))
         self.assertIn("No quiere aviso", html)
+
+
+class AvisarHoySoloSacos(BaseHistorial):
+    """11/12/2026. Oscar: «eran recordatorios viejos pero de alimentos
+    húmedos». Avisar hoy = solo alimento seco, y nada que se acabó hace
+    semanas."""
+
+    def setUp(self):
+        super().setUp()
+        self.miembro(self.maria)
+        humedo = Categoria.objects.create(nombre="Alimento húmedo", padre=self.comida.categoria.padre, orden=12)
+        self.lata = Producto.objects.create(empresa=self.empresa, sku="WAL-85", nombre="Waldo Alimento Húmedo Gato 85 g",
+                                            precio_venta=Decimal("990"), impuesto=self.iva, categoria=humedo,
+                                            mascota="Gato")
+        registrar_movimiento(producto=self.lata, bodega=self.bodega, tipo="INI", cantidad=Decimal("20"),
+                             costo_unitario=Decimal("500"), referencia="INI")
+
+    def test_la_lata_no_sale_aunque_tenga_ritmo(self):
+        self.venta_de_comida(self.maria, hace_dias=20, producto=self.lata)
+        self.venta_de_comida(self.maria, hace_dias=10, producto=self.lata)      # ritmo 10: se acaba hoy
+        self.assertTrue([r for r in h.recordatorios(self.empresa, dias=3) if r.consumible.producto == self.lata])
+        self.assertEqual(h.avisar_hoy(self.empresa)[0], [])
+
+    def test_lo_que_se_acabo_hace_semanas_no_sale(self):
+        f = self.venta_de_comida(self.maria, hace_dias=50)
+        duracion.registrar(factura=FacturaVenta.objects.get(pk=f.pk), duraciones={str(self.comida.pk): 30})
+        self.assertEqual(h.avisar_hoy(self.empresa)[0], [])          # se acabó hace 20 días
+
+    def test_el_saco_si(self):
+        f = self.venta_de_comida(self.maria, hace_dias=28)
+        duracion.registrar(factura=FacturaVenta.objects.get(pk=f.pk), duraciones={str(self.comida.pk): 30})
+        self.assertEqual(len(h.avisar_hoy(self.empresa)[0]), 1)
+
+
+class SegunSusCompras(BaseHistorial):
+    """11/12/2026. Oscar: «el sistema también puede llevar un control de cada
+    cuánto compra el cliente el alimento y automatizarlo». Desde la segunda
+    compra la caja propone cuánto le dura, medido."""
+
+    def test_desde_la_segunda_compra_propone_lo_medido(self):
+        self.assertEqual(duracion.segun_compras(self.maria, [self.comida]), {})      # nunca compró
+        self.venta_de_comida(self.maria, hace_dias=35)                               # 2 kg hace 35 días
+        self.assertEqual(duracion.segun_compras(self.maria, [self.comida]), {self.comida.pk: 35})
+
+    def test_otro_tamano_de_la_misma_formula_se_escala_en_kilos(self):
+        ficha = FichaAlimento.objects.create(marca="Taste of the Wild", nombre="High Prairie", especie="perro",
+                                             tipo="seco", clave="tow-hp")
+        Producto.objects.filter(pk=self.comida.pk).update(ficha_alimento=ficha)
+        self.comida.refresh_from_db()
+        grande = Producto.objects.create(empresa=self.empresa, sku="TOW-6", nombre="Taste of the Wild 6 kg",
+                                         precio_venta=Decimal("39900"), categoria=self.comida.categoria,
+                                         ficha_alimento=ficha, peso_valor=Decimal("6"), peso_unidad="kg")
+        self.venta_de_comida(self.maria, hace_dias=40)                 # 2 kg
+        self.venta_de_comida(self.maria, hace_dias=20)                 # 2 kg → 4 kg en 40 días = 0,1 kg/día
+        self.assertEqual(duracion.segun_compras(self.maria, [grande]), {grande.pk: 60})
+
+    def test_la_caja_lo_recibe(self):
+        self.venta_de_comida(self.maria, hace_dias=30)
+        self.client.force_login(self.usuario)
+        d = self.client.get(reverse("ventas:duracion_previa"), {"cliente": self.maria.pk, "p": str(self.comida.pk)}).json()
+        self.assertEqual(d["segun_compras"], {str(self.comida.pk): 30})

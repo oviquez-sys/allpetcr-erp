@@ -140,6 +140,53 @@ def se_acaba(duracion):
     return duracion.fecha + timedelta(days=duracion.dias)
 
 
+def segun_compras(cliente, productos, hoy=None) -> dict:
+    """{producto_id: días} que le dura ese saco SEGÚN LO QUE COMPRA
+    (11/12/2026). Oscar: «el sistema también puede llevar un control de cada
+    cuánto compra el cliente el alimento y automatizarlo».
+
+    Desde la SEGUNDA compra ya se sabe: lo que se llevó antes (en kilos si
+    todas las bolsas lo dicen, si no en bolsas) ÷ los días hasta HOY, que vuelve
+    por más = cuánto come por día. El saco de hoy ÷ eso = cuántos días le dura.
+    Misma fórmula = mismo alimento aunque cambie el tamaño (como `historial`).
+
+    Es una PROPUESTA para la caja, no un dato: si compró en otro lado entre
+    medio, sale de más, por eso el cajero lo confirma con el cliente.
+    """
+    from django.utils import timezone
+
+    from .historial import _kilos, compras_de
+
+    hoy = hoy or timezone.localdate()
+    buscadas = {}
+    for p in productos:
+        buscadas.setdefault(_clave(p), []).append(p)
+    antes = {}                                   # clave -> [(fecha, producto, cantidad)]
+    for c in compras_de(cliente, desde=hoy - timedelta(days=365)):
+        if c.fecha >= hoy:
+            continue                             # lo de hoy es lo que se está vendiendo
+        for producto, cantidad in c.lineas:
+            k = _clave(producto)
+            if k in buscadas:
+                antes.setdefault(k, []).append((c.fecha, producto, cantidad))
+    salida = {}
+    for k, filas in antes.items():
+        dias = (hoy - min(f for f, _, _ in filas)).days
+        if dias <= 0:
+            continue
+        for nuevo in buscadas[k]:
+            todos = [p for _, p, _ in filas] + [nuevo]
+            en_kilos = all(_kilos(p) for p in todos)
+            comido = sum(((_kilos(p) if en_kilos else 1) * q for _, p, q in filas), 0)
+            if not comido:
+                continue
+            cuanto = _kilos(nuevo) if en_kilos else 1
+            estimado = round(float(cuanto) * dias / float(comido))
+            if 1 <= estimado <= DIAS_MAXIMO:
+                salida[nuevo.pk] = estimado
+    return salida
+
+
 def activar_avisos(empresa, *, telefono, nombre="", cliente=None):
     """El cliente dijo «sí, avísenme» en la caja: queda con permiso para el
     aviso del alimento y con ese WhatsApp. Devuelve (cliente, nuevo).

@@ -86,7 +86,7 @@ def _facturas(clientes_ids, desde=None):
 
     qs = (FacturaVenta.objects.filter(cliente_id__in=clientes_ids, estado=FacturaVenta.Estado.EMITIDA)
           .prefetch_related(Prefetch("lineas", queryset=LineaVenta.objects.select_related(
-              "producto", "producto__categoria", "producto__categoria__padre")))
+              "producto", "producto__categoria", "producto__categoria__padre", "producto__ficha_alimento")))
           .select_related("cupon_manada"))
     if desde:
         qs = qs.filter(creado_en__date__gte=desde)
@@ -98,7 +98,7 @@ def _pedidos(clientes_ids, desde=None):
 
     qs = (Pedido.objects.filter(cliente_id__in=clientes_ids).exclude(estado=Pedido.Estado.CANCELADO)
           .prefetch_related(Prefetch("lineas", queryset=LineaPedido.objects.select_related(
-              "producto", "producto__categoria", "producto__categoria__padre"))))
+              "producto", "producto__categoria", "producto__categoria__padre", "producto__ficha_alimento"))))
     if desde:
         qs = qs.filter(creado_en__date__gte=desde)
     return qs
@@ -398,6 +398,9 @@ def destinatarios(empresa, *, marca="", especie="", meses=6):
 # Avisar hoy (10/12/2026)
 # ---------------------------------------------------------------------------
 DIAS_ANTES = 3   # Oscar: «unos 3 días previo a que esto pase»
+# Si se le acabó hace más de esto y nadie le escribió, ya no es un «aviso
+# antes de que se acabe»: sale de la lista (sigue en Recordatorios).
+DIAS_VENCIDO_AVISO = 7
 
 
 def clave_texto(clave):
@@ -408,11 +411,21 @@ def avisar_hoy(empresa, hoy=None):
     """Lo que hay que mandar HOY: se le acaba en 3 días o menos (o se le acabó
     hace poco y nadie le escribió), tiene permiso y WhatsApp, y todavía no se le
     avisó por ESA fecha. Lo ya avisado sale aparte para que se vea quién lo
-    mandó. Devuelve (pendientes, enviados_hoy)."""
+    mandó. Devuelve (pendientes, enviados_hoy).
+
+    Solo sacos y bolsas de alimento seco (11/12/2026). Oscar, con la lista en
+    la mano: «eran recordatorios viejos pero de alimentos húmedos». La lista
+    heredaba todo lo de Recordatorios (latas, pouches, arena, y lo que se
+    acabó hace semanas). El pedido fue de alimento seco: misma regla que la
+    caja (`duracion.producto_es_saco`), y lo que se acabó hace más de
+    `DIAS_VENCIDO_AVISO` días ya no se manda."""
+    from .duracion import producto_es_saco
     from .models import AvisoAlimento
 
     hoy = hoy or timezone.localdate()
-    filas = [r for r in recordatorios(empresa, dias=DIAS_ANTES, hoy=hoy) if r.enlace]
+    filas = [r for r in recordatorios(empresa, dias=DIAS_ANTES, hoy=hoy)
+             if r.enlace and producto_es_saco(r.consumible.producto)
+             and r.consumible.dias_para >= -DIAS_VENCIDO_AVISO]
     avisos = {(a.cliente_id, a.clave, a.se_acaba): a for a in AvisoAlimento.objects.filter(
         cliente_id__in=[r.cliente.pk for r in filas]).select_related("enviado_por")}
     pendientes, enviados = [], []
