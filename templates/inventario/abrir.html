@@ -1,7 +1,7 @@
 {% extends "admin/base_site.html" %}
 {% load static %}
 
-{% block title %}Abrir cajas en unidades{% endblock %}
+{% block title %}Abrir paquetes en sueltas{% endblock %}
 
 {% block extrahead %}{{ block.super }}<style>
 body{background-color:#f5f5f7 !important}
@@ -33,10 +33,10 @@ body{background-color:#f5f5f7 !important}
 {% block content %}
 <div class="aj-wrap">
   <a class="aj-volver" href="{% url 'compras:nueva' %}">← Recibir mercadería</a>
-  <div class="aj-title">Abrir cajas en unidades</div>
-  <div class="aj-sub">Para vender suelto lo que llega en caja (por ejemplo, los sobres de una caja de 12).
-    Buscá o escaneá <b>la caja</b>: la primera vez decís qué producto se vende suelto y cuántos trae;
-    después, abrir es un clic. Las que ya se abren salen primero.</div>
+  <div class="aj-title">Abrir paquetes en sueltas</div>
+  <div class="aj-sub">Para vender suelto lo que llega en paquete (por ejemplo, los 4 sobres de un Pink).
+    Buscá o escaneá <b>el paquete</b> (no el sobre). La primera vez te pregunta cuántas trae y a cuánto
+    vendés cada una; después, abrir es un clic. Los que ya se abren salen primero.</div>
 
   <div class="aj-card">
     <input id="buscar" placeholder="🔎 Escaneá el código de barras, o escribí nombre, código o descripción…" autofocus autocomplete="off">

@@ -131,7 +131,7 @@ class Pantalla(Base):
 
     def test_configurar_y_abrir_desde_la_pantalla(self):
         url = reverse("inventario:abrir_producto", args=[self.caja.pk])
-        self.assertContains(self.client.get(url), "¿Qué se vende suelto de este paquete?")
+        self.assertContains(self.client.get(url), "Abrir este paquete en unidades sueltas")
         r = self.client.post(url, {"accion": "crear", "unidades": "12", "nombre": "Sobre pollo",
                                    "precio_venta": "990", "codigo_barras": "", "presentacion": "85 g"})
         self.assertEqual(r.status_code, 302)
@@ -220,7 +220,7 @@ class RevisionDel0912(Base):
         self.assertContains(r, "Listo y abierto")
         self.caja.refresh_from_db()
         self.assertEqual((self.caja.stock_actual, self.caja.unidad_suelta.stock_actual), (2, 12))
-        self.assertContains(r, "Abrir 1 «Whiskas sobres pollo caja x12» = entran 12")
+        self.assertContains(r, "1 paquete = 12 sueltas")
         r = self.client.post(url, {"accion": "deshacer", "referencia": empaques.aperturas(self.caja)[0].referencia},
                              follow=True)
         self.assertContains(r, "Se deshizo")
@@ -235,3 +235,51 @@ class RevisionDel0912(Base):
     def test_nombre_sugerido_sin_el_paquete(self):
         p = Producto(nombre="Pink Snacks saludables para gato Atún (paquete de 4)")
         self.assertEqual(empaques.nombre_para_unidad(p), "Pink Snacks saludables para gato Atún (1 unidad)")
+
+
+class PantallaSimple(Base):
+    """09/12/2026: Oscar se enredaba con pestañas y botones. La primera vez son
+    dos preguntas (cuántas trae, a cuánto cada una) y un botón que crea la
+    suelta y abre 1 paquete."""
+
+    def test_dos_preguntas_y_un_boton_crean_y_abren(self):
+        url = reverse("inventario:abrir_producto", args=[self.caja.pk])
+        html = self.client.get(url).content.decode()
+        self.assertIn("1. ¿Cuántas unidades trae adentro?", html)
+        self.assertIn("2. ¿A cuánto vas a vender cada una?", html)
+        self.assertNotIn("Ya existe en el catálogo", html)   # sin pestañas
+        r = self.client.post(url, {"accion": "configurar", "unidades": "12", "precio_venta": "990",
+                                   "nombre": "", "codigo": ""}, follow=True)
+        self.assertContains(r, "Listo y abierto")
+        self.caja.refresh_from_db()
+        sobre = self.caja.unidad_suelta
+        self.assertEqual(sobre.nombre, "Whiskas sobres pollo (1 unidad)")
+        self.assertEqual((self.caja.stock_actual, sobre.stock_actual), (2, 12))
+
+    def test_escanear_una_suelta_que_ya_existe_la_usa(self):
+        sobre = Producto.objects.create(empresa=self.empresa, sku="BEL-901", nombre="Sobre suelto",
+                                        codigo_barras="7509999999999", precio_venta=990)
+        url = reverse("inventario:abrir_producto", args=[self.caja.pk])
+        self.client.post(url, {"accion": "configurar", "unidades": "12", "precio_venta": "",
+                               "codigo": "7509999999999"})
+        self.caja.refresh_from_db()
+        self.assertEqual(self.caja.unidad_suelta, sobre)
+        self.assertEqual(Producto.objects.filter(empresa=self.empresa).count(), 2)   # no creó otro
+
+    def test_escanear_el_mismo_paquete_da_un_error_claro(self):
+        self.caja.codigo_barras = "7500000000099"
+        self.caja.save()
+        url = reverse("inventario:abrir_producto", args=[self.caja.pk])
+        r = self.client.post(url, {"accion": "configurar", "unidades": "4", "codigo": "7500000000099"})
+        self.assertContains(r, "tiene que ser otro producto")
+
+    def test_sin_paquetes_solo_guarda(self):
+        registrar_movimiento(producto=self.caja, bodega=self.bodega, tipo="AJU", cantidad=Decimal(-3), referencia="X")
+        url = reverse("inventario:abrir_producto", args=[self.caja.pk])
+        self.assertContains(self.client.get(url), ">Guardar</button>")
+        r = self.client.post(url, {"accion": "configurar", "unidades": "12", "precio_venta": "990"}, follow=True)
+        self.assertContains(r, "no hay paquetes en existencia")
+
+    def test_guia_de_precio(self):
+        g = empaques.guia_precio(self.caja)
+        self.assertEqual((Decimal(g["costo_caja"]), Decimal(g["minimo"])), (Decimal("6000"), Decimal("30")))

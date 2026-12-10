@@ -727,6 +727,17 @@ individuales, «abrirlo» y vender el sobre suelto.
   la frase «Abrir 1 «X» = entran N «Y»»; aviso si el producto abierto es la
   UNIDAD de otro; nombre sugerido sin «(paquete de 4)» (`nombre_para_unidad`).
   Pruebas: `test_empaques.RevisionDel0912`.
+- **Pantalla simple (09/12/2026, misma tarde).** Oscar seguía enredado con
+  las pestañas «Es nuevo / Ya existe» y los botones «Usarlo / Solo vincular»
+  (escaneó el código del MISMO paquete). Ahora la primera vez son DOS
+  preguntas («¿cuántas trae adentro?», «¿a cuánto cada una?») y UN botón
+  «📦 Abrir 1 paquete» (`accion=configurar`): crea la suelta con el nombre
+  sugerido y abre 1 (sin paquetes: «Guardar»). Nombre, código de barras,
+  presentación y «la suelta ya existe» van en «Más opciones». Guía de precio en
+  vivo (`empaques.guia_precio`: costo de DECISIÓN del paquete ÷ N, mínimo 15 %
+  alimento y snacks / 30 % lo demás, margen del precio escrito). Se dice
+  «paquete» y «sueltas» en vez de «caja» y «unidades». Pruebas:
+  `test_empaques.PantallaSimple`.
 
 ## Campañas con sorteo: Navidad AllPet 2026 (16/11/2026)
 

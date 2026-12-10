@@ -255,3 +255,25 @@ def nombre_para_unidad(empaque: Producto) -> str:
                   "", empaque.nombre, flags=re.IGNORECASE)
     base = re.sub(r"\s*\bx\s*\d+\s*$", "", base, flags=re.IGNORECASE).strip() or empaque.nombre
     return f"{base} (1 unidad)"
+
+
+def guia_precio(empaque: Producto) -> dict:
+    """Números para ayudar a poner el precio de la suelta (pantalla simple,
+    09/12/2026). Costo = el de DECISIÓN del paquete (el mayor entre promedio y
+    reposición, `catalogo.costos`): con un regalo del proveedor el promedio
+    sale bajo y haría creer que se gana más. Margen mínimo = la política de
+    precios (15 % alimento y snacks, 30 % lo demás; `compras.carga_masiva`).
+    Todo como texto con punto decimal, porque va directo al JavaScript."""
+    from catalogo.costos import costo_para_decidir
+    from compras.carga_masiva import MARGEN_MINIMO_ALIMENTO, MARGEN_MINIMO_OTROS, RAICES_ALIMENTO
+
+    c = empaque.categoria
+    raiz = (c.padre if c is not None and c.padre_id else c)
+    alimento = raiz is not None and raiz.nombre in RAICES_ALIMENTO
+    costo = costo_para_decidir(empaque)
+    return {
+        "precio_caja": f"{Decimal(empaque.precio_venta or 0):f}",
+        "costo_caja": f"{Decimal(costo or 0):f}",
+        "tarifa": f"{Decimal(empaque.tarifa_iva):f}",
+        "minimo": f"{(MARGEN_MINIMO_ALIMENTO if alimento else MARGEN_MINIMO_OTROS):f}",
+    }

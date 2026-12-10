@@ -578,7 +578,7 @@ def abrir_lista(request):
     )
     productos.sort(key=lambda p: p.unidad_suelta_id is None)
     return render(request, "inventario/abrir.html", {
-        "title": "Abrir cajas en unidades", "productos": productos,
+        "title": "Abrir paquetes en sueltas", "productos": productos,
     })
 
 
@@ -610,6 +610,29 @@ def abrir_producto(request, producto_id):
             )
             if not _abrir_una_si_pidio(request, caja, bodegas):
                 messages.success(request, f"Listo: «{unidad.nombre}» quedó creado ({unidad.sku}). Ya podés abrir cajas.")
+            return redirect("inventario:abrir_producto", producto_id=caja.pk)
+        if accion == "configurar":
+            # Pantalla simple (09/12/2026): dos preguntas y un botón. Si se
+            # escaneó una suelta que ya existe se usa esa; si no, se crea con
+            # el nombre sugerido. Y si hay paquetes, se abre 1 de una vez.
+            codigo = (request.POST.get("codigo") or "").strip()
+            if codigo:
+                unidad = (Producto.objects.filter(empresa=empresa, codigo_barras=codigo).first()
+                          or Producto.objects.filter(empresa=empresa, sku__iexact=codigo).first())
+                if unidad is None:
+                    raise ValidationError(f"No encontré ningún producto con el código «{codigo}». "
+                                          "Si la suelta todavía no existe, dejá ese campo vacío y se crea sola.")
+                empaques.vincular_unidad(empaque=caja, unidad=unidad, unidades=request.POST.get("unidades"))
+            else:
+                unidad = empaques.crear_unidad(
+                    empaque=caja, unidades=request.POST.get("unidades"),
+                    nombre=(request.POST.get("nombre") or "").strip() or empaques.nombre_para_unidad(caja),
+                    precio_venta=_decimal(request.POST.get("precio_venta")),
+                    codigo_barras=request.POST.get("codigo_barras", ""),
+                    presentacion=request.POST.get("presentacion", ""),
+                )
+            if not _abrir_una_si_pidio(request, caja, bodegas, siempre=True):
+                messages.success(request, f"Listo: 1 paquete = {caja.unidades_por_empaque} «{unidad.nombre}».")
             return redirect("inventario:abrir_producto", producto_id=caja.pk)
         if accion == "vincular":
             codigo = (request.POST.get("codigo") or "").strip()
@@ -664,6 +687,8 @@ def abrir_producto(request, producto_id):
         # Si este producto es la unidad de otro, casi seguro se quería abrir
         # el otro (así quedó al revés lo de las sabanillas el 07/12/2026).
         "es_unidad_de": list(caja.empaques.all()),
+        "guia": empaques.guia_precio(caja),
+        "abre_ahora": caja.stock_actual >= 1 and len(bodegas) == 1,
         "aperturas": empaques.aperturas(caja),
         # Otros productos que se abren en esta misma unidad (otra caja de
         # 24 del mismo sobre, por ejemplo): solo para que se sepa.
@@ -671,12 +696,12 @@ def abrir_producto(request, producto_id):
     })
 
 
-def _abrir_una_si_pidio(request, caja, bodegas):
+def _abrir_una_si_pidio(request, caja, bodegas, siempre=False):
     """«Guardar y abrir 1 ahora» (09/12/2026): configurar y abrir en un solo
-    paso. Si no hay cajas, solo queda configurado. Devuelve si abrió."""
+    paso. Si no hay cajas, solo queda configurado. Devuelve si dejó mensaje."""
     from . import empaques
 
-    if not request.POST.get("y_abrir") or len(bodegas) != 1:
+    if not (siempre or request.POST.get("y_abrir")) or len(bodegas) != 1:
         return False
     caja.refresh_from_db()
     if caja.stock_actual < 1:
