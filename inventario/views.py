@@ -434,6 +434,7 @@ def reponer(request):
         "qs": urlencode({**rango, **filtros}),
         "qs_sin_prov": urlencode({**rango, **{k: v for k, v in filtros.items() if k != "proveedor"}}),
         "pocos_dias": rp.POCOS_DIAS,
+        "nombre_vista": rp.VISTAS[f["ver"]], "explica": rp.EXPLICA[f["ver"]],
     })
 
 
@@ -445,7 +446,9 @@ def reponer_excel(request):
         rp.excel(empresa, f["desde"], f["hasta"], f["ver"], f["proveedor"], f["cubrir"]),
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-    nombre = f"pedido_{f['desde']:%Y-%m-%d}_al_{f['hasta']:%Y-%m-%d}.xlsx"
+    # Cada pestaña con su nombre de archivo (10/12/2026): todos se llamaban
+    # «pedido_…» y era fácil abrir el de la pestaña anterior.
+    nombre = rp.nombre_archivo(f["ver"], f["desde"], f["hasta"], f["proveedor"])
     r["Content-Disposition"] = f'attachment; filename="{nombre}"'
     return r
 

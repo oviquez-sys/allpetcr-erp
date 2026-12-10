@@ -22,6 +22,7 @@ body{background-color:#f5f5f7 !important}
 .rp-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid #e5e5ea}
 .rp-tab{padding:10px 14px;font-size:15px;font-weight:600;color:#6e6e73 !important;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
 .rp-tab.on{color:#0B3161 !important;border-bottom-color:#0B3161}
+.rp-explica{font-size:13.5px;color:#3a3a3c;margin:-6px 0 14px}
 .rp-tab .n{display:inline-block;min-width:20px;padding:1px 7px;margin-left:4px;border-radius:980px;background:#b5231a;color:#fff;font-size:12px;text-align:center}
 .rp-res{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .rp-kpi{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 1px 3px rgba(0,0,0,.04);min-width:110px}
@@ -94,7 +95,7 @@ td.pedir b{font-size:18px;color:#0B3161}
         </select></div>
       <button class="rp-btn" type="submit">Ver</button>
       <div class="rp-acciones">
-        <a class="rp-btn sec" href="{% url 'inventario:reponer_excel' %}?{{ qs }}">⬇ Excel{% if ver != "dormido" %} del pedido{% endif %}</a>
+        <a class="rp-btn sec" href="{% url 'inventario:reponer_excel' %}?{{ qs }}" title="{{ explica }}">⬇ Excel de «{{ nombre_vista }}»</a>
         <a class="rp-btn sec" href="{% url 'compras:proveedores' %}">Proveedores y entregas</a>
         <button class="rp-btn sec" type="button" onclick="window.print()">Imprimir</button>
       </div>
@@ -106,6 +107,7 @@ td.pedir b{font-size:18px;color:#0B3161}
       <a class="rp-tab {% if clave == ver %}on{% endif %}" href="?{{ qs_sin_ver }}&ver={{ clave }}">{{ etiqueta }}{% if clave == "agotados" and por_decidir %}<span class="n" title="Por decidir">{{ por_decidir }}</span>{% endif %}</a>
     {% endfor %}
   </div>
+  <div class="rp-explica">{{ explica }}</div>
 
   {% if proveedor_ficha %}{% with p=proveedor_ficha %}
   <div class="rp-prov">

@@ -187,9 +187,11 @@ class PantallaYExcel(Base):
         self.assertEqual(ws["K5"].value, "=IF(ISNUMBER(J5),I5*J5,0)")
         self.assertEqual(ws["I6"].value, "=SUM(I5:I5)")
         res = wb["Resumen"]
-        self.assertEqual(res["A5"].value, "Belina")
-        self.assertEqual(res["D5"].value, "='Belina'!K6")
-        self.assertEqual(res["A7"].value, "TOTAL")
+        # 10/12/2026: arriba va qué pestaña es y qué trae; la tabla baja una fila.
+        self.assertEqual(res["A1"].value, "PARA PEDIR")
+        self.assertEqual(res["A6"].value, "Belina")
+        self.assertEqual(res["D6"].value, "='Belina'!K6")
+        self.assertEqual(res["A8"].value, "TOTAL")
 
 
 class ConLosDiasDeEntrega(Base):
@@ -242,3 +244,44 @@ class NoSeVende(Base):
         ws = load_workbook(BytesIO(r.content))["No se vende"]
         self.assertEqual(ws["C5"].value, "Producto QUIETO")
         self.assertEqual(ws["G5"].value, "=E5*F5")
+
+
+class ExcelDeCadaPestana(Base):
+    """10/12/2026: Oscar creyó que el Excel traía siempre lo mismo. Cada pestaña
+    arma su propio Excel, con su nombre de archivo, su portada y SOLO las filas
+    que se ven en pantalla."""
+
+    def test_cada_pestana_trae_lo_suyo(self):
+        from openpyxl import load_workbook
+        a = self.producto("AGOT", 3)
+        self.vender(a, 3, hace_dias=5)
+        b = self.producto("POCAS", 12)
+        self.vender(b, 10, hace_dias=5)
+        c = self.producto("SOBRA", 100)
+        self.vender(c, 1, hace_dias=5)
+        self.producto("NOSE", 10)
+        e = self.producto("DESC", 2)
+        self.vender(e, 2, hace_dias=5)
+        Agotamiento.objects.filter(producto=e).update(decision=Agotamiento.Decision.NO_COMPRAR)
+        self.client.force_login(self.usuario)
+        esperado = {"pedir": {"AGOT", "POCAS"}, "vendido": {"AGOT", "POCAS", "SOBRA", "DESC"},
+                    "agotados": {"AGOT", "DESC"}, "dormido": {"NOSE"}}
+        nombres = set()
+        for ver, skus in esperado.items():
+            r = self.client.get(reverse("inventario:reponer_excel"), {"ver": ver, "atajo": "30"})
+            nombres.add(r["Content-Disposition"])
+            wb = load_workbook(BytesIO(r.content))
+            vistos = {row[2].replace("Producto ", "") for ws in wb.worksheets
+                      for row in ws.iter_rows(values_only=True)
+                      if len(row) > 2 and isinstance(row[2], str) and row[2].startswith("Producto ")}
+            self.assertEqual(vistos, skus, ver)
+            self.assertEqual(vistos, {f["producto"].sku for f in self.datos(ver=ver)["filas"]}, ver)
+            if ver != "dormido":
+                self.assertEqual(wb["Resumen"]["A1"].value, reponer.VISTAS[ver].upper())
+        self.assertEqual(len(nombres), 4)                    # un nombre de archivo por pestaña
+        self.assertIn("para_pedir_", next(n for n in nombres if "para_pedir" in n))
+
+    def test_el_boton_dice_de_que_pestana_es(self):
+        self.client.force_login(self.usuario)
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "agotados"})
+        self.assertContains(r, "Excel de «Agotados»")

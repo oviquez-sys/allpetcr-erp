@@ -886,6 +886,14 @@ Qué reponer (05/11) y Agotados (02/10), con criterios distintos de «pocas».
   (7 días si no se sabe); Pedir = diaria × (días elegidos + días hasta que
   llega) − stock. Columna proveedor con «Llega vie 27/11»; filtrando por
   proveedor sale su ficha arriba; el Excel pone contacto y llegada en cada hoja.
+- **El Excel de cada pestaña (10/12/2026).** Oscar: «al generar el Excel siempre
+  me genera la misma información». El código ya filtraba por pestaña (probado:
+  `ExcelDeCadaPestana` compara pantalla y Excel), pero los cinco se bajaban como
+  `pedido_<fechas>.xlsx` con la misma portada: se abría el de la pestaña
+  anterior. Ahora `reponer.nombre_archivo` («para_pedir_…», «agotados_…»), la
+  hoja Resumen arranca con el NOMBRE DE LA PESTAÑA en grande + qué trae
+  (`EXPLICA`) y cada hoja de proveedor dice la pestaña; el botón dice «⬇ Excel de
+  «Para pedir»» y bajo las pestañas va la misma explicación.
 - **No se vende** (pestaña `ver=dormido`, `reponer.dormidos`): con existencia
   y sin una venta en el rango, que ya estaban antes del rango (ni creados ni
   comprados dentro); valor = existencia × costo PROMEDIO (lo que costó lo que
@@ -1113,8 +1121,14 @@ API paga); la línea de envío en compras > ₡20.000 queda FUERA hasta definirl
   Mensaje: «…en unos 3 días se le acaba su X. ¿Se lo apartamos? Puede pasar por
   él a la tienda o se lo enviamos.» Inicio (gerente): franja verde «Hoy hay que
   avisarle a N clientes» (`cuantos_avisar_hoy`, caché 10 min, se borra al
-  enviar). Correo `reporte_diario`: sección con la lista del día (solo llega si
-  esa tarea está programada). Ojo: en las pantallas de Manada el nombre
+  enviar). Correo `reporte_diario`: sección con la lista del día. Lo corre
+  `tarea_diaria.sh` (10/12/2026) en el trabajo `respaldo-diario` de
+  DigitalOcean, 3:00 hora CR, después del respaldo. **Ojo: el 10/12/2026
+  producción NO tenía servicio de correo** (ni `RESEND_API_KEY` ni
+  `EMAIL_HOST_PASSWORD`, ni `REPORTE_DIARIO_DESTINATARIOS`): Django usa el
+  backend de consola y ningún correo sale (tampoco el aviso de cierre de caja
+  ni el de bienvenida). Falta que Oscar abra Resend (TIQ-06) y cargar esas
+  variables en el servicio web Y en el trabajo (o a nivel de app). Ojo: en las pantallas de Manada el nombre
   `pendientes` ya es la cuenta de duplicados de `_pestanas.html`.
 - Pruebas: `manada/test_duracion.py`.
 

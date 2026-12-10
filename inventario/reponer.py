@@ -70,6 +70,35 @@ VISTAS = {
     "historial": "Ya repuestos",
     "dormido": "No se vende",
 }
+# Qué trae cada pestaña, en palabras: va arriba del Excel para que nadie
+# confunda el de «Para pedir» con el de «Todo lo vendido» (10/12/2026: Oscar
+# creyó que el Excel traía siempre lo mismo; los cinco salían con el mismo
+# nombre de archivo y la misma portada).
+EXPLICA = {
+    "pedir": "Solo lo que hay que pedir: agotados, los que se acaban antes de que llegue un pedido y los "
+             "que la venta pide reponer. No trae lo marcado «No comprar más».",
+    "vendido": "Todo lo que se vendió en esas fechas, con cuánto queda y cuánto habría que pedir.",
+    "agotados": "Lo que está en cero, con la decisión de cada uno: volver a pedir, no comprar más o por decidir.",
+    "historial": "Lo que se agotó y ya volvió a entrar en esas fechas.",
+    "dormido": "Lo que tiene existencia y no se vendió ni una vez en esas fechas.",
+}
+
+
+def nombre_archivo(ver, desde, hasta, proveedor=""):
+    """«para_pedir_2026-11-11_al_2026-12-10.xlsx»: cada pestaña con su nombre."""
+    import re
+    import unicodedata
+
+    def limpio(t):
+        t = unicodedata.normalize("NFKD", t).encode("ascii", "ignore").decode()
+        return re.sub(r"[^a-z0-9]+", "_", t.lower()).strip("_")
+
+    partes = [limpio(VISTAS.get(ver, "reponer")), f"{desde:%Y-%m-%d}_al_{hasta:%Y-%m-%d}"]
+    if proveedor:
+        partes.append(limpio(proveedor)[:30])
+    return "_".join(p for p in partes if p) + ".xlsx"
+
+
 COBERTURAS = (15, 30, 45)
 COBERTURA = 30          # una compra al mes
 DIAS_MINIMOS = 7
@@ -390,23 +419,25 @@ def excel(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     wb = Workbook()
     res = wb.active
     res.title = "Resumen"
-    res.append([f"{VISTAS[d['ver']]} — {periodo}"])
-    res["A1"].font = Font(bold=True, size=13)
-    res.append([regla])
-    res["A2"].font = gris
+    res.append([VISTAS[d["ver"]].upper() + (f" — {proveedor}" if proveedor else "")])
+    res["A1"].font = Font(bold=True, size=16, color="0B3161")
+    res.append([EXPLICA[d["ver"]]])
+    res.append([f"{periodo}. {regla}"])
+    res["A2"].font = Font(bold=True, size=11)
+    res["A3"].font = gris
     res.append([])
     res.append(["Proveedor", "Productos", "Unidades a pedir", "Total ₡"])
     for i, ancho in enumerate((34, 11, 16, 16), start=1):
-        c = res.cell(row=4, column=i)
+        c = res.cell(row=5, column=i)
         c.font, c.fill = Font(bold=True, color="FFFFFF"), azul
         res.column_dimensions[get_column_letter(i)].width = ancho
 
     usados = {"resumen"}
-    primera_fila = 5
+    primera_fila = 6
     for nombre in orden:
         filas = grupos[nombre]
         ws = wb.create_sheet(_nombre_hoja(nombre, usados))
-        ws.append([nombre or "Sin proveedor (nunca se le ha comprado)"])
+        ws.append([f"{VISTAS[d['ver']]} · {nombre or 'Sin proveedor (nunca se le ha comprado)'}"])
         ws["A1"].font = Font(bold=True, size=13)
         prov = fichas.get(filas[0]["proveedor_id"])
         datos_prov = []
