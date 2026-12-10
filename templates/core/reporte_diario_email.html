@@ -119,6 +119,19 @@ td{padding:6px 8px 6px 0;border-bottom:1px solid #eef0f3}
     {% endif %}
   </div>
 
+  {% if avisar_hoy %}
+  <div class="sec">
+    <h2>Hoy hay que avisarles que se les acaba el alimento</h2>
+    <table>
+      <tr><th>Cliente</th><th>Alimento</th><th>Se le acaba</th></tr>
+      {% for r in avisar_hoy %}
+      <tr><td>{{ r.cliente.nombre }}</td><td>{{ r.consumible.producto.nombre }}</td><td>{{ r.consumible.se_acaba|date:"d/m" }}</td></tr>
+      {% endfor %}
+    </table>
+    <p style="color:#64748b;font-size:12px;margin-top:8px">En el ERP: Manada → «Avisar hoy». Un toque y sale el WhatsApp con el mensaje listo.</p>
+  </div>
+  {% endif %}
+
   <div class="pie">
     Este correo se genera automáticamente todos los días y llega a los mismos destinatarios sin excepción — si dejás de recibirlo, avisá.
   </div>

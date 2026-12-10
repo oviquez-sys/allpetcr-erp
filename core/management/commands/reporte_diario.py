@@ -67,6 +67,11 @@ class Command(BaseCommand):
         hubo_error = False
         for empresa in Empresa.objects.all():
             resumen = resumen_diario(empresa, fecha)
+            # «Avisar hoy» (10/12/2026, manada/duracion.py): a quién hay que
+            # escribirle HOY porque se le acaba el alimento. Es de hoy, no del
+            # día que resume el correo: sirve para arrancar la mañana.
+            from manada.historial import avisar_hoy
+            resumen["avisar_hoy"] = avisar_hoy(empresa)[0]
             html = render_to_string("core/reporte_diario_email.html", resumen)
             asunto = f"Resumen {fecha:%d/%m/%Y} — {empresa.nombre}"
             correo = EmailMessage(subject=asunto, body=html, to=destinatarios)

@@ -59,6 +59,8 @@ a{text-decoration:none;color:inherit}
 .agotados .t{font-size:17px;font-weight:800}
 .agotados .d{font-size:14px;margin-top:2px}
 .agotados .ir{margin-left:auto;font-weight:700;white-space:nowrap}
+.agotados.avisar{background:#eefaf1;border-color:#1f9d55;color:#1c6b30}
+.agotados.avisar .ic{background:#1f9d55}
 .hero{position:relative;overflow:hidden;border-radius:28px;padding:40px 44px;color:#fff;
   background:linear-gradient(135deg,#0B3161 0%,#1a4a7a 100%);
   box-shadow:0 8px 24px rgba(11,49,97,.18);
@@ -262,6 +264,19 @@ a{text-decoration:none;color:inherit}
     <div><div class="t">{{ agotados_por_decidir }} producto{{ agotados_por_decidir|pluralize }} se agot{{ agotados_por_decidir|pluralize:"ó,aron" }}</div>
       <div class="d">{% if es_gerente %}Decidan si se vuelve{{ agotados_por_decidir|pluralize:",n" }} a pedir o no se compra{{ agotados_por_decidir|pluralize:",n" }} más.{% else %}Avísele al encargado para que decida si se vuelve a pedir.{% endif %}</div></div>
     {% if es_gerente %}<span class="ir">Ver lista →</span></a>{% else %}</div>{% endif %}
+  {% endif %}
+
+  {% comment %}
+    Avisar hoy (10/12/2026): clientes a los que se les acaba el alimento en
+    3 días o menos y todavía no se les escribió. Verde: es venta por hacer,
+    no un problema. Se apaga cuando se mandaron todos.
+  {% endcomment %}
+  {% if avisar_hoy %}
+  <a class="agotados avisar" href="{% url 'manada:avisar' %}">
+    <div class="ic"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5z"/></svg></div>
+    <div><div class="t">Hoy hay que avisarle a {{ avisar_hoy }} cliente{{ avisar_hoy|pluralize }}: se le{{ avisar_hoy|pluralize }} acaba el alimento</div>
+      <div class="d">El mensaje ya está escrito: un toque y se manda por WhatsApp.</div></div>
+    <span class="ir">Avisar →</span></a>
   {% endif %}
 
   {% if es_gerente %}

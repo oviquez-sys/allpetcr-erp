@@ -1087,6 +1087,37 @@ mandarle promociones de sus marcas. Aprobó el ejemplo `ejemplo_ficha_cliente.ht
 - Pruebas: `manada/test_historial.py`. Las 3 pruebas de concurrencia de
   pedidos/facturación fallan en SQLite (sandbox): necesitan PostgreSQL.
 
+**¿Cuánto le dura el saco? y «Avisar hoy» (10/12/2026).** Oscar: en cada
+venta de alimento seco (bolsas y sacos; no latas ni húmedo) registrar cuánto le
+dura, para recordarle ~3 días antes que se le acaba. Docstring de
+`manada/duracion.py` = reglas. Decisiones de Oscar: en la caja se PREGUNTA y se
+puede SALTAR; aviso = lista diaria con el WhatsApp ya escrito (un toque, sin
+API paga); la línea de envío en compras > ₡20.000 queda FUERA hasta definirla.
+- `manada.DuracionAlimento` (cliente, factura, producto, fecha, días 1-365;
+  una por producto y venta) y `manada.AvisoAlimento` (constancia de que se le
+  escribió: cliente + clave del alimento + fecha en que se acaba). Migración
+  manada 0009.
+- `es_saco`: raíz «Alimento» o ficha seco; fuera «Alimento húmedo», ficha
+  húmedo y nombres con lata/pouch/sobre/húmedo. POS: `saco` en cada producto;
+  al cobrar con cliente y saco en la venta sale `dlgDura` (15/21/30/45/60 u
+  otro, propone lo que dijo la vez pasada de esa misma FÓRMULA vía
+  `ventas:duracion_previa`); vale para ese cliente y esos sacos (`firmaDura`).
+  `vender` recibe `duraciones` y las guarda DESPUÉS de la venta, fuera de su
+  transacción (si falla, la venta ya cobrada no se cae; se loguea).
+- `historial.consumibles(declarados=)`: lo que dijo en la ÚLTIMA compra manda
+  sobre el ritmo y sirve desde la primera compra (`dias_declarados`).
+- `manada:avisar` (pestaña «Avisar hoy», primera): se le acaba en ≤ 3 días
+  (`DIAS_ANTES`), con permiso (Ley 8968) y WhatsApp, y sin aviso por esa fecha.
+  «Enviar» = POST `manada:avisado` → anota `AvisoAlimento` y redirige a wa.me
+  (el enlace se rearma en el servidor); «Ya avisados hoy» con quién y hora.
+  Mensaje: «…en unos 3 días se le acaba su X. ¿Se lo apartamos? Puede pasar por
+  él a la tienda o se lo enviamos.» Inicio (gerente): franja verde «Hoy hay que
+  avisarle a N clientes» (`cuantos_avisar_hoy`, caché 10 min, se borra al
+  enviar). Correo `reporte_diario`: sección con la lista del día (solo llega si
+  esa tarea está programada). Ojo: en las pantallas de Manada el nombre
+  `pendientes` ya es la cuenta de duplicados de `_pestanas.html`.
+- Pruebas: `manada/test_duracion.py`.
+
 ## Cierre de caja contando billetes y monedas (14/10/2026)
 
 Pedido de Oscar: en el cierre, anotar cuántos billetes y monedas hay de cada

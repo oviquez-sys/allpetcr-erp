@@ -1,0 +1,70 @@
+{% extends "admin/base_site.html" %}
+{% block title %}Avisar hoy · Manada{% endblock %}
+{% block seccion %}Manada{% endblock %}
+{% block breadcrumbs %}{% include "manada/_migas.html" %}{% endblock %}
+{% block extrahead %}{{ block.super }}{% include "manada/_estilos.html" %}<style>
+/* Avisar hoy (10/12/2026, ver manada/duracion.py): la lista del día. Un toque
+   en «Enviar» anota el aviso y abre WhatsApp con el mensaje ya escrito. */
+.av-fila{display:flex;gap:14px;align-items:center;padding:12px 4px;border-bottom:1px solid #f0f0f3}
+.av-fila:last-child{border-bottom:none}
+.av-fila .info{flex:1;min-width:0}
+.av-fila .n{font-size:16px;font-weight:700}
+.av-fila .prod{font-size:13px;color:#6e6e73;margin-top:2px}
+.av-fila .msg{font-size:13px;color:#3a3a3c;background:#f5f7fa;border-radius:10px;padding:8px 10px;margin-top:6px;line-height:1.45}
+.av-btn{flex:none;display:inline-flex;align-items:center;gap:6px;padding:12px 18px;border:none;border-radius:12px;background:#1f9d55;color:#fff !important;font-size:15px;font-weight:700;cursor:pointer}
+.av-hecho{font-size:13px;color:#1c6b30;font-weight:600}
+@media(max-width:600px){.av-fila{flex-wrap:wrap}.av-btn{width:100%;justify-content:center}}
+</style>{% endblock %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<div class="mn">
+  <div class="mn-title">Manada</div>
+  <div class="mn-sub">A quién escribirle hoy: se le acaba el alimento en {{ dias_antes }} días o menos.
+    Tocá «Enviar»: se abre WhatsApp con el mensaje listo y queda anotado que ya se le avisó.</div>
+  {% include "manada/_pestanas.html" %}
+
+  <div class="card">
+    {% if por_avisar %}
+    <div class="ex">{{ por_avisar|length }} por avisar hoy</div>
+    {% for r in por_avisar %}
+    <div class="av-fila">
+      {% foto_producto r.consumible.producto 48 %}
+      <div class="info">
+        <div class="n"><a href="{% url 'manada:ficha' r.cliente.pk %}">{{ r.cliente.nombre }}</a></div>
+        <div class="prod">{{ r.consumible.producto.nombre }} ·
+          {% if r.consumible.dias_para > 1 %}se le acaba en {{ r.consumible.dias_para }} días{% elif r.consumible.dias_para == 1 %}se le acaba mañana{% elif r.consumible.dias_para == 0 %}se le acaba hoy{% else %}ya se le acabó{% endif %}
+          ({{ r.consumible.se_acaba|date:"d/m" }}){% if r.consumible.dias_declarados %} · le dura {{ r.consumible.dias_declarados }} días{% endif %}</div>
+        <div class="msg">{{ r.mensaje }}</div>
+      </div>
+      <form method="post" action="{% url 'manada:avisado' %}" target="_blank">
+        {% csrf_token %}<input type="hidden" name="cliente" value="{{ r.cliente.pk }}">
+        <input type="hidden" name="clave" value="{{ r.clave }}">
+        <button class="av-btn" type="submit">💬 Enviar</button>
+      </form>
+    </div>
+    {% endfor %}
+    {% else %}
+    <div class="vacio">Hoy no hay a quién avisarle. 👍<br>
+      <small>Salen acá los clientes con permiso para recibir mensajes, cuando se les acaba el alimento: por lo que dijeron en la caja que les dura, o por su ritmo de compra.</small></div>
+    {% endif %}
+  </div>
+
+  {% if enviados %}
+  <div class="card">
+    <div class="ex">Ya avisados hoy</div>
+    {% for r in enviados %}
+    <div class="av-fila">
+      <div class="info"><div class="n">{{ r.cliente.nombre }}</div>
+        <div class="prod">{{ r.consumible.producto.nombre }}</div></div>
+      <span class="av-hecho">✓ {{ r.aviso.enviado_en|time:"H:i" }}{% if r.aviso.enviado_por %} · {{ r.aviso.enviado_por.get_full_name|default:r.aviso.enviado_por.username }}{% endif %}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+<script>
+// El formulario abre WhatsApp en otra pestaña; esta se recarga sola para que
+// el que se acaba de mandar pase a «Ya avisados».
+document.querySelectorAll('form[target=_blank]').forEach(f => f.addEventListener('submit', () => setTimeout(() => location.reload(), 1500)));
+</script>
+{% endblock %}

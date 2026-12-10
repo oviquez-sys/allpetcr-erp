@@ -60,7 +60,8 @@ def ficha(request, cliente_id):
     hoy = timezone.localdate()
     perfil = getattr(cliente, "manada", None)
     acepta = bool(perfil and perfil.acepta_promociones)
-    items = h.consumibles(compras, hoy)
+    from .duracion import declaradas
+    items = h.consumibles(compras, hoy, declaradas([cliente.pk]).get(cliente.pk))
     resumen = h.resumir(compras)
     for item in items:
         item.enlace = (h.enlace_whatsapp(cliente.telefono, h.mensaje_recordatorio(cliente, item))
@@ -123,6 +124,56 @@ def recordatorios(request):
     return _pagina(request, "manada/recordatorios.html", empresa, "recordatorios",
                    title="Manada · Recordatorios", filas=filas, dias=dias,
                    con_permiso=sum(1 for f in filas if f.acepta))
+
+
+def cuantos_avisar_hoy(empresa):
+    """Para el aviso del Inicio. Se guarda 10 minutos: el Inicio se abre
+    decenas de veces al día y recorrer las compras de todos no cambia tan
+    rápido. Al marcar un aviso como enviado se borra (`avisado`)."""
+    from django.core.cache import cache
+
+    clave = f"manada:avisar_hoy:{empresa.pk}:{timezone.localdate():%Y%m%d}"
+    n = cache.get(clave)
+    if n is None:
+        n = len(h.avisar_hoy(empresa)[0])
+        cache.set(clave, n, 600)
+    return n
+
+
+@rol_requerido(GERENTE)
+def avisar(request):
+    """«Avisar hoy» (10/12/2026): la lista del día con el WhatsApp listo."""
+    empresa = empresa_actual(request)
+    por_avisar, enviados = h.avisar_hoy(empresa)
+    for r in por_avisar:
+        r.mensaje = h.mensaje_recordatorio(r.cliente, r.consumible)
+        r.clave = h.clave_texto(r.consumible.clave)
+    # Ojo: «pendientes» ya lo usa _pestanas.html (fichas duplicadas).
+    return _pagina(request, "manada/avisar.html", empresa, "avisar", title="Manada · Avisar hoy",
+                   por_avisar=por_avisar, enviados=enviados, dias_antes=h.DIAS_ANTES)
+
+
+@rol_requerido(GERENTE)
+@require_POST
+def avisado(request):
+    """Un toque: anota que se le escribió y abre WhatsApp con el mensaje. El
+    enlace se rearma acá (no se confía en uno que venga del navegador)."""
+    from django.core.cache import cache
+
+    from .models import AvisoAlimento
+
+    empresa = empresa_actual(request)
+    cliente_id, clave = request.POST.get("cliente"), request.POST.get("clave", "")
+    fila = next((r for r in h.avisar_hoy(empresa)[0]
+                 if str(r.cliente.pk) == str(cliente_id) and h.clave_texto(r.consumible.clave) == clave), None)
+    if fila is None:
+        messages.info(request, "Ese aviso ya se había mandado o ya no está en la lista de hoy.")
+        return redirect("manada:avisar")
+    AvisoAlimento.objects.get_or_create(
+        cliente=fila.cliente, clave=clave, se_acaba=fila.consumible.se_acaba,
+        defaults={"empresa": empresa, "enviado_por": request.user})
+    cache.delete(f"manada:avisar_hoy:{empresa.pk}:{timezone.localdate():%Y%m%d}")
+    return redirect(fila.enlace)
 
 
 @rol_requerido(GERENTE)

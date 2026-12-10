@@ -4,6 +4,7 @@
    pestaña: aparecen como aviso solo cuando hay algo que revisar. {% endcomment %}
 <div class="mn-nav">
   <div class="seg">
+    <a class="{% if pestana == 'avisar' %}on{% endif %}" href="{% url 'manada:avisar' %}">Avisar hoy</a>
     <a class="{% if pestana == 'clientes' %}on{% endif %}" href="{% url 'manada:clientes' %}">Clientes</a>
     <a class="{% if pestana == 'mascotas' %}on{% endif %}" href="{% url 'manada:mascotas' %}">Mascotas</a>
     <a class="{% if pestana == 'recordatorios' %}on{% endif %}" href="{% url 'manada:recordatorios' %}">Recordatorios</a>

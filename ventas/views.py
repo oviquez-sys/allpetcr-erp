@@ -23,11 +23,13 @@ from catalogo.consultas import productos_visibles
 from catalogo.models import Producto
 from catalogo.palabras_clave import etiquetas_por_id
 from catalogo.por_kilo import aplica, precio_por_kilo
+from manada import duracion as duracion_alimento
+from manada.duracion import es_saco
 from manada.exclusiones import es_alimento
 from core.imagenes import completar_foto
 from core.pdf import html_a_pdf, logo_data_uri
 from core.roles import CAJERO, GERENTE, es_gerente, rol_requerido
-from core.tenancy import documento_de_empresa
+from core.tenancy import documento_de_empresa, empresa_actual
 from impresion import servicio as impresion
 from impresion.servicio import ErrorDeImpresion
 
@@ -132,8 +134,12 @@ def _filas_pos(queryset, con_tope=False):
         kilo = None
         # Alimento = no lleva el cupón de bienvenida (05/11/2026,
         # manada/exclusiones.py); el POS lo usa para no mostrarlo rebajado.
-        p["alimento"] = es_alimento(p["categoria__padre__nombre"] or p["categoria__nombre"],
-                                    p.pop("ficha_alimento__tipo"))
+        tipo_ficha = p.pop("ficha_alimento__tipo")
+        p["alimento"] = es_alimento(p["categoria__padre__nombre"] or p["categoria__nombre"], tipo_ficha)
+        # Saco o bolsa de alimento seco (10/12/2026, manada/duracion.py): al
+        # cobrar a un cliente se pregunta cuánto le dura.
+        p["saco"] = es_saco(p["categoria__padre__nombre"] or p["categoria__nombre"], p["categoria__nombre"],
+                            tipo_ficha, p.get("nombre"))
         if aplica(p["categoria__nombre"], p.pop("categoria__padre__nombre"), p.pop("ficha_alimento_id")):
             kilo = precio_por_kilo(p["precio_venta"], peso_valor, peso_unidad, p.get("presentacion"))
         p["por_kilo"], p["por_kilo_unidad"] = kilo if kilo else (None, "")
@@ -246,6 +252,22 @@ def cliente_rapido(request):
     )
     avisar_si_mismo_nombre(cliente, "Caja · cliente nuevo")
     return JsonResponse({"ok": True, "ya_existia": False, "cliente": _cliente_json(cliente)})
+
+
+@rol_requerido(CAJERO, GERENTE)
+def duracion_previa(request):
+    """Para la ventanita «¿Cuánto le dura?» del POS (10/12/2026): lo que dijo
+    este cliente la última vez de esos mismos alimentos, para proponerlo."""
+    empresa = empresa_actual(request)
+    try:
+        cliente = Cliente.objects.get(pk=int(request.GET.get("cliente") or 0), empresa=empresa)
+        ids = [int(x) for x in (request.GET.get("p") or "").split(",") if x.strip().isdigit()][:20]
+    except (Cliente.DoesNotExist, ValueError):
+        return JsonResponse({"ok": False, "dias": {}})
+    productos = list(Producto.objects.filter(pk__in=ids, empresa=empresa))
+    previos = duracion_alimento.anteriores(cliente, productos)
+    return JsonResponse({"ok": True, "dias": {str(k): v for k, v in previos.items()},
+                         "rapidos": list(duracion_alimento.DIAS_RAPIDOS)})
 
 
 @rol_requerido(CAJERO, GERENTE)
@@ -577,6 +599,13 @@ def vender(request):
     # que ya existía: se contesta igual, pero sin volver a imprimir.
     if getattr(factura, "repetida", False):
         return _respuesta_venta(factura, repetida=True)
+    # ¿Cuánto le dura el saco? (10/12/2026). Va después de la venta y fuera
+    # de su transacción: si esto fallara, la venta ya cobrada no se cae.
+    if datos.get("duraciones"):
+        try:
+            duracion_alimento.registrar(factura=factura, duraciones=datos["duraciones"], usuario=request.user)
+        except Exception:  # noqa: BLE001 — se registra y se sigue; ver comentario de arriba
+            logger.exception("No se guardó la duración del alimento de %s", factura.numero)
     # Tiquete automático (decisión de Oscar, 05/09/2026): sale del rollo sin
     # que el cajero toque nada. Si la impresora falla —sin papel, apagada, el
     # cable flojo— la venta YA está registrada y NO se revierte por eso: se

@@ -57,6 +57,7 @@ class Consumible:
     ultima: date
     se_acaba: date | None
     dias_para: int | None = None
+    dias_declarados: int | None = None   # lo que dijo el cliente en la caja (manada/duracion.py)
 
     @property
     def estado(self):
@@ -189,13 +190,18 @@ def _kilos(producto):
     return producto.peso_valor * factor
 
 
-def consumibles(compras, hoy=None):
+def consumibles(compras, hoy=None, declarados=None):
     """Una fila por cada alimento (o arena) que la persona compra.
 
     Cuenta como el mismo alimento la misma FÓRMULA aunque cambie el tamaño de
     la bolsa (`ficha_alimento`); sin ficha, el mismo producto.
+
+    `declarados` = {(clave, fecha): días} de `duracion.declaradas` (10/12/2026):
+    si en la ÚLTIMA compra el cliente dijo cuánto le dura, eso manda sobre el
+    ritmo calculado, y sirve desde la primera compra.
     """
     hoy = hoy or timezone.localdate()
+    declarados = declarados or {}
     grupos = defaultdict(lambda: defaultdict(list))   # clave -> fecha -> [(producto, cantidad)]
     for c in compras:
         for producto, cantidad in c.lineas:
@@ -223,9 +229,13 @@ def consumibles(compras, hoy=None):
             if dias > 0 and consumido > 0:
                 por_dia = consumido / dias
                 se_acaba = ultima + timedelta(days=int(cuanto(por_fecha[ultima]) / por_dia))
+        dijo = declarados.get((clave, ultima))
+        if dijo:
+            se_acaba = ultima + timedelta(days=dijo)
         filas.append(Consumible(
             clave=clave, producto=producto, veces=len(fechas), cada_dias=_cada_cuanto(fechas),
             ultima=ultima, se_acaba=se_acaba, dias_para=(se_acaba - hoy).days if se_acaba else None,
+            dias_declarados=dijo,
         ))
     # Lo más urgente arriba; lo que todavía no tiene ritmo, al final.
     return sorted(filas, key=lambda f: (f.se_acaba is None, f.se_acaba or f.ultima))
@@ -264,11 +274,28 @@ def mascota_para(cliente, producto):
     return mascotas[0].nombre if len(mascotas) == 1 else ""
 
 
+def cuando_se_acaba(dias_para):
+    if dias_para is None:
+        return "pronto"
+    if dias_para > 1:
+        return f"en unos {dias_para} días"
+    if dias_para == 1:
+        return "mañana"
+    if dias_para == 0:
+        return "hoy"
+    return "ya"
+
+
 def mensaje_recordatorio(cliente, consumible):
+    """El texto del WhatsApp. 10/12/2026: dice CUÁNDO se le acaba y ofrece
+    apartarlo. La línea de envío gratis en compras de más de ₡20.000 queda
+    afuera hasta que Oscar la defina."""
     mascota = mascota_para(cliente, consumible.producto)
     saludo = f"Hola {primer_nombre(cliente)}" + (f", ¿cómo está {mascota}?" if mascota else ", ¿cómo está?")
-    return (f"{saludo} Ya casi se le acaba su {consumible.producto.nombre}. "
-            "Se lo tenemos listo en la tienda o se lo enviamos. — AllPetcr.com")
+    cuando = cuando_se_acaba(consumible.dias_para)
+    se = "ya se le acabó" if cuando == "ya" else f"{cuando} se le acaba"
+    return (f"{saludo} Le escribimos de AllPetcr.com: {se} su {consumible.producto.nombre}. "
+            "¿Se lo apartamos? Puede pasar por él a la tienda o se lo enviamos.")
 
 
 # ---------------------------------------------------------------------------
@@ -301,12 +328,15 @@ def recordatorios(empresa, dias=7, hoy=None):
     demás se los ve, pero no se les escribe (Ley 8968)."""
     hoy = hoy or timezone.localdate()
     desde = hoy - timedelta(days=365)
+    from .duracion import declaradas
+
     clientes = list(_clientes_con_compras(empresa, desde))
     compras = compras_por_cliente([c.pk for c in clientes], desde)
+    dichas = declaradas([c.pk for c in clientes])
     filas = []
     for cliente in clientes:
         acepta = bool(getattr(getattr(cliente, "manada", None), "acepta_promociones", False))
-        for item in consumibles(compras.get(cliente.pk, []), hoy):
+        for item in consumibles(compras.get(cliente.pk, []), hoy, dichas.get(cliente.pk)):
             if item.se_acaba is None or not (-DIAS_OLVIDADO <= item.dias_para <= dias):
                 continue
             enlace = enlace_whatsapp(cliente.telefono, mensaje_recordatorio(cliente, item)) if acepta else ""
@@ -349,3 +379,33 @@ def destinatarios(empresa, *, marca="", especie="", meses=6):
         if lista:
             filas.append(Destinatario(cliente=c, veces=len(lista), ultima=max(x.fecha for x in lista)))
     return sorted(filas, key=lambda d: (-d.veces, d.cliente.nombre))
+
+
+# ---------------------------------------------------------------------------
+# Avisar hoy (10/12/2026)
+# ---------------------------------------------------------------------------
+DIAS_ANTES = 3   # Oscar: «unos 3 días previo a que esto pase»
+
+
+def clave_texto(clave):
+    return f"{clave[0]}{clave[1]}"
+
+
+def avisar_hoy(empresa, hoy=None):
+    """Lo que hay que mandar HOY: se le acaba en 3 días o menos (o se le acabó
+    hace poco y nadie le escribió), tiene permiso y WhatsApp, y todavía no se le
+    avisó por ESA fecha. Lo ya avisado sale aparte para que se vea quién lo
+    mandó. Devuelve (pendientes, enviados_hoy)."""
+    from .models import AvisoAlimento
+
+    hoy = hoy or timezone.localdate()
+    filas = [r for r in recordatorios(empresa, dias=DIAS_ANTES, hoy=hoy) if r.enlace]
+    avisos = {(a.cliente_id, a.clave, a.se_acaba): a for a in AvisoAlimento.objects.filter(
+        cliente_id__in=[r.cliente.pk for r in filas]).select_related("enviado_por")}
+    pendientes, enviados = [], []
+    for r in filas:
+        a = avisos.get((r.cliente.pk, clave_texto(r.consumible.clave), r.consumible.se_acaba))
+        r.aviso = a
+        (enviados if a else pendientes).append(r)
+    enviados = [r for r in enviados if timezone.localtime(r.aviso.enviado_en).date() == hoy]
+    return pendientes, enviados

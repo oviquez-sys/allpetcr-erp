@@ -236,6 +236,14 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.35)}
 .dlg .acc button{flex:1;padding:14px;border-radius:14px;font-size:15.5px;font-weight:600;cursor:pointer;border:1px solid var(--line);background:#fff}
 .dlg .acc button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
 .dlg .acc button:disabled{opacity:.45;cursor:not-allowed}
+/* ¿Cuánto le dura? (10/12/2026, manada/duracion.py) */
+.dura-fila{padding:10px 0;border-top:1px solid var(--line)}
+.dura-fila .nom{font-size:14.5px;font-weight:600;margin-bottom:6px}
+.dura-fila .antes{font-size:12.5px;color:var(--ink2);margin-bottom:6px}
+.dura-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.dura-btns button{padding:9px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:14.5px;font-weight:600;cursor:pointer}
+.dura-btns button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.dura-btns input{width:84px;padding:9px 8px;border-radius:10px;border:1px solid var(--line);font-size:14.5px;text-align:center}
 .dlg .rapidos{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .dlg .rapidos button{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-size:14px}
 .dlg video{width:100%;border-radius:14px;background:#000;aspect-ratio:4/3;object-fit:cover}
@@ -571,6 +579,15 @@ dialog.dlg.ancho{max-width:640px}
       <button type="button" class="nq" id="quienNoQuiso">No quiso dar datos</button>
       <button type="button" data-cerrar>Volver a la venta</button>
     </div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlgDura" aria-labelledby="tDura">
+  <form method="dialog" id="frmDura">
+    <h2 id="tDura">¿Cuánto le dura?</h2>
+    <div class="sub">Preguntale al cliente cuántos días le dura el alimento. Le avisamos por WhatsApp 3 días antes de que se le acabe. Si no sabe, tocá «Saltar».</div>
+    <div id="duraFilas"></div>
+    <div class="acc"><button type="button" id="duraSaltar">Saltar</button><button class="pri" id="duraOk">Listo, cobrar</button></div>
   </form>
 </dialog>
 
@@ -1173,6 +1190,7 @@ async function cobrar(medio, extra = {}){
   if (medio === 'CRE' && !clienteId){ msg("Para fiar, elegí primero el cliente arriba.", true); return; }
   if (medio === 'CRE' && envio){ msg("El envío no se puede fiar: quitalo o cobrá la venta con otro medio.", true); return; }
   if (faltaCliente()){ pedirCliente(() => cobrar(medio, extra)); return; }
+  if (faltaDuracion()){ pedirDuracion(() => cobrar(medio, extra)); return; }
   cobrando = true;
   if (!clave) clave = nuevaClave();
   document.querySelectorAll('.pagos button, #btnCredito, #btnCambioOk').forEach(b=>b.disabled=true);
@@ -1187,6 +1205,7 @@ async function cobrar(medio, extra = {}){
                             pedido_web: pedidoWeb ? pedidoWeb.numero : null,
                             envio_costo: pedidoWeb ? (pedidoWeb.envio_costo || 0) : 0,
                             envio: (envio && !devuelve) ? envio : null,
+                            duraciones: duracionesParaEnviar(),
                             devolucion: devolucionParaEnviar()})
     });
     const d = await r.json();
@@ -1201,6 +1220,7 @@ async function cobrar(medio, extra = {}){
       envio = null;
       quitarCupon(false);             // el cupón ya quedó usado en esta venta
       sinClienteMotivo = '';          // la próxima venta se vuelve a preguntar
+      dura = null;                    // y también cuánto le dura
       if (clienteId) delete campEstado[clienteId];   // sus números cambiaron: se vuelven a consultar
       if (pedidoWeb && d.pedido_web) contarPedidosWeb(-1);
       pedidoWeb = null;
@@ -1547,6 +1567,66 @@ document.getElementById('quienNuevo').addEventListener('click', () => {
 // «Volver a la venta» o Esc: no se cobra. Los botones de arriba ya tomaron
 // el cobro pendiente antes de que llegue este evento.
 document.getElementById('dlgQuien').addEventListener('close', () => { setTimeout(() => { cobroPendiente = null; }, 0); });
+// --- ¿Cuánto le dura? (10/12/2026, manada/duracion.py) ----------------------
+// Con un cliente identificado y un saco o bolsa de alimento seco en la venta,
+// antes de cobrar se pregunta cuántos días le dura (se puede saltar). Lo
+// contestado vale para ESE cliente y ESOS sacos: si cambia alguno (otra venta
+// en espera, otro cliente, otro saco), se vuelve a preguntar.
+let dura = null;   // {firma, dias: {producto_id: días}}
+function sacosEnVenta(){ return Object.keys(carrito).filter(id => porId[id] && porId[id].saco && carrito[id].cantidad > 0).sort(); }
+function firmaDura(){ return document.getElementById('cliente').value + '|' + sacosEnVenta().join(','); }
+function faltaDuracion(){
+  if (devuelve || !document.getElementById('cliente').value || !sacosEnVenta().length) return false;
+  return !dura || dura.firma !== firmaDura();
+}
+function duracionesParaEnviar(){ return (dura && dura.firma === firmaDura()) ? dura.dias : null; }
+let duraSigue = null;
+async function pedirDuracion(seguir){
+  duraSigue = seguir;
+  const ids = sacosEnVenta(), cont = document.getElementById('duraFilas');
+  let previos = {}, rapidos = [15, 21, 30, 45, 60];
+  try {
+    const r = await fetch(`{% url 'ventas:duracion_previa' %}?cliente=${encodeURIComponent(document.getElementById('cliente').value)}&p=${ids.join(',')}`);
+    const d = await r.json();
+    if (d.ok){ previos = d.dias || {}; rapidos = d.rapidos || rapidos; }
+  } catch(_){ /* sin la sugerencia igual se pregunta */ }
+  cont.textContent = '';
+  ids.forEach(id => {
+    const fila = document.createElement('div'); fila.className = 'dura-fila'; fila.dataset.id = id;
+    const nom = document.createElement('div'); nom.className = 'nom'; nom.textContent = porId[id].nombre; fila.appendChild(nom);
+    if (previos[id]){ const a = document.createElement('div'); a.className = 'antes'; a.textContent = `La vez pasada dijo ${previos[id]} días.`; fila.appendChild(a); }
+    const btns = document.createElement('div'); btns.className = 'dura-btns';
+    const inp = document.createElement('input'); inp.type = 'number'; inp.min = 1; inp.max = 365; inp.placeholder = 'otro'; inp.setAttribute('aria-label', 'Días');
+    rapidos.forEach(n => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = n + ' días'; b.dataset.v = n;
+      b.addEventListener('click', () => { btns.querySelectorAll('button').forEach(x => x.classList.remove('on')); b.classList.add('on'); inp.value = n; });
+      btns.appendChild(b);
+    });
+    inp.addEventListener('input', () => btns.querySelectorAll('button').forEach(x => x.classList.toggle('on', x.dataset.v === inp.value)));
+    btns.appendChild(inp); fila.appendChild(btns); cont.appendChild(fila);
+    if (previos[id]){ inp.value = previos[id]; inp.dispatchEvent(new Event('input')); }
+  });
+  document.getElementById('dlgDura').showModal();
+}
+function seguirDura(dias){
+  dura = {firma: firmaDura(), dias};
+  const f = duraSigue; duraSigue = null;
+  document.getElementById('dlgDura').close();
+  if (f) setTimeout(f, 0);
+}
+document.getElementById('frmDura').addEventListener('submit', e => {
+  e.preventDefault();
+  const dias = {};
+  document.querySelectorAll('#duraFilas .dura-fila').forEach(f => {
+    const v = parseInt(f.querySelector('input').value, 10);
+    if (v >= 1 && v <= 365) dias[f.dataset.id] = v;
+  });
+  seguirDura(dias);
+});
+document.getElementById('duraSaltar').addEventListener('click', () => seguirDura({}));
+// Esc o cerrar sin contestar: no se cobra (igual que «¿A nombre de quién?»).
+document.getElementById('dlgDura').addEventListener('close', () => { setTimeout(() => { duraSigue = null; }, 0); });
+
 // Cobro que espera a que el cliente nuevo se una (solo desde «¿A nombre de quién?»).
 let manadaSigue = null;
 // ¿Cómo nos conoció?: un toque, se puede dejar sin marcar.

@@ -268,3 +268,57 @@ class PosibleDuplicado(models.Model):
 
     def __str__(self):
         return f"{self.cliente} ↔ {self.otro}"
+
+
+class DuracionAlimento(models.Model):
+    """Cuánto le dura al cliente el saco que se llevó (10/12/2026).
+
+    Pedido de Oscar: en cada venta de alimento seco (bolsa o saco, no latas ni
+    húmedos) preguntar cuánto le dura, para avisarle 3 días antes de que se le
+    acabe. Lo dice el cliente en la caja; se puede saltar. Con esto el aviso
+    sale desde la PRIMERA compra (antes hacían falta dos para ver el ritmo;
+    ver `manada/historial.consumibles`). Va aparte de la factura y no en la
+    línea de venta: las líneas no se tocan después de emitidas y esto se puede
+    corregir desde la ficha del cliente.
+    """
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="+")
+    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="duraciones_alimento")
+    factura = models.ForeignKey(FacturaVenta, on_delete=models.CASCADE, null=True, blank=True, related_name="+")
+    producto = models.ForeignKey("catalogo.Producto", on_delete=models.PROTECT, related_name="+")
+    fecha = models.DateField(help_text="Día de la compra.")
+    dias = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(365)])
+    creado_por = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "duración del alimento"
+        verbose_name_plural = "duraciones del alimento"
+        ordering = ["-fecha", "-id"]
+        constraints = [
+            models.UniqueConstraint(fields=["factura", "producto"], name="una_duracion_por_producto_y_venta"),
+        ]
+
+    def __str__(self):
+        return f"{self.cliente} · {self.producto} · {self.dias} días"
+
+
+class AvisoAlimento(models.Model):
+    """Constancia de que ya se le escribió al cliente por un alimento que se le
+    acaba (10/12/2026): la lista de «Avisar hoy» no lo vuelve a mostrar y se
+    ve quién lo mandó. Uno por cliente, alimento y fecha en que se acaba."""
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="+")
+    cliente = models.ForeignKey(Cliente, on_delete=models.CASCADE, related_name="avisos_alimento")
+    clave = models.CharField(max_length=30, help_text="El alimento: F<ficha> o P<producto> (ver historial.consumibles).")
+    se_acaba = models.DateField()
+    enviado_por = models.ForeignKey("auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    enviado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "aviso de alimento"
+        verbose_name_plural = "avisos de alimento"
+        ordering = ["-enviado_en"]
+        constraints = [
+            models.UniqueConstraint(fields=["cliente", "clave", "se_acaba"], name="un_aviso_por_alimento_y_fecha"),
+        ]

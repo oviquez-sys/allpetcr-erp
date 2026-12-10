@@ -53,6 +53,11 @@ def dashboard(request):
     # esos se cachean dos minutos y un aviso de "se acabó" tiene que verse ya.
     from inventario.agotados import por_decidir
     ctx["agotados_por_decidir"] = por_decidir(empresa)
+    # «Avisar hoy» (10/12/2026): a quién se le acaba el alimento en 3 días.
+    # Solo el gerente: la lista lleva teléfonos.
+    if ctx["es_gerente"]:
+        from manada.views import cuantos_avisar_hoy
+        ctx["avisar_hoy"] = cuantos_avisar_hoy(empresa)
     return render(request, "core/dashboard.html", ctx)
 
 
