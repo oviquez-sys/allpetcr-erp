@@ -114,7 +114,7 @@ class ListaYDocumento(BaseAgotados):
         self.mover("VEN", -3)
         self.client.login(username="oscar", password="x")
 
-    def fila(self, ver="agotados"):
+    def fila(self, ver="pedir"):
         hoy = reponer.timezone.localdate()
         return reponer.datos(self.empresa, hoy - reponer.timedelta(days=29), hoy, ver)["filas"]
 
@@ -128,43 +128,39 @@ class ListaYDocumento(BaseAgotados):
         self.assertEqual(f["aviso"].get_tipo_salida_display(), "Venta")
 
     def test_pantalla_muestra_el_agotado(self):
-        r = self.client.get(reverse("inventario:reponer"), {"ver": "agotados"})
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "pedir"})
         self.assertContains(r, "Belina Adulto 2 kg")
         self.assertContains(r, "1234")
 
     def test_las_direcciones_viejas_llevan_a_reponer(self):
+        # 11/12/2026: los agotados viven dentro de «Para pedir».
         r = self.client.get(reverse("inventario:agotados"))
-        self.assertRedirects(r, reverse("inventario:reponer") + "?ver=agotados")
-        r = self.client.get(reverse("inventario:agotados"), {"ver": "historial"})
-        self.assertRedirects(r, reverse("inventario:reponer") + "?ver=historial")
+        self.assertRedirects(r, reverse("inventario:reponer") + "?ver=pedir")
         r = self.client.get(reverse("core:reporte_reposicion"))
         self.assertRedirects(r, reverse("inventario:reponer") + "?ver=pedir&atajo=30")
 
     def test_decidir_lo_saca_de_por_decidir(self):
+        """11/12/2026: se decide en «Para pedir» con «No volver a pedir»."""
         aviso = Agotamiento.objects.get()
-        url = reverse("inventario:reponer") + "?ver=agotados&atajo=semana"
-        r = self.client.post(url, {"aviso": aviso.pk, "decision": "NO", "nota": "Se vende poco"})
+        url = reverse("inventario:reponer") + "?ver=pedir&atajo=semana"
+        r = self.client.post(reverse("inventario:reponer_canasta"),
+                             {"accion": "no_pedir", "producto": aviso.producto_id, "nota": "Se vende poco",
+                              "volver": url})
         self.assertRedirects(r, url, fetch_redirect_response=False)
         aviso.refresh_from_db()
         self.assertEqual(aviso.decision, "NO")
         self.assertEqual(aviso.nota, "Se vende poco")
         self.assertEqual(aviso.decidido_por, self.gerente)
         self.assertEqual(por_decidir(self.empresa), 0)
-        r = self.client.get(url)
-        self.assertContains(r, "Belina Adulto 2 kg", msg_prefix="Sigue agotado: aparece en Agotados")
-        # «No comprar más» lo saca de lo que hay que pedir.
+        # «No volver a pedir» lo saca de lo que hay que pedir y lo pone en su pestaña.
         self.assertEqual(self.fila("pedir"), [])
-
-    def test_decision_invalida_no_se_guarda(self):
-        aviso = Agotamiento.objects.get()
-        self.client.post(reverse("inventario:reponer"), {"aviso": aviso.pk, "decision": "XX"})
-        aviso.refresh_from_db()
-        self.assertEqual(aviso.decision, "PEN")
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "no_pedir"})
+        self.assertContains(r, "Belina Adulto 2 kg")
 
     def test_excel_con_codigo_del_proveedor(self):
         from openpyxl import load_workbook
 
-        r = self.client.get(reverse("inventario:reponer_excel"), {"ver": "agotados"})
+        r = self.client.get(reverse("inventario:reponer_excel"), {"ver": "pedir"})
         self.assertEqual(r.status_code, 200)
         wb = load_workbook(BytesIO(r.content))
         self.assertEqual(wb.sheetnames, ["Resumen", "Distribuidora Belina"])
@@ -187,7 +183,7 @@ class ListaYDocumento(BaseAgotados):
     def test_alarma_en_el_inicio(self):
         r = self.client.get("/")
         self.assertContains(r, "1 producto se agotó")
-        self.assertContains(r, reverse("inventario:reponer") + "?ver=agotados")
+        self.assertContains(r, reverse("inventario:reponer") + "?ver=pedir")
 
 
 class AlarmaEnElPOS(BaseVentas):

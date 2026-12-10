@@ -257,7 +257,7 @@ el puente hacia el dinero realmente recibido (resta el crédito, suma los abonos
 el contraste entre los documentos y el saldo guardado en la ficha del cliente.
 
 Si hay productos agotados por decidir, el Inicio muestra un aviso rojo que \
-lleva a "Reponer", pestaña Agotados (/inventario/reponer/?ver=agotados).
+lleva a "Reponer", pestaña «Para pedir» (desde el 11/12/2026 los agotados van arriba de esa lista).
 
 Acceso Rápido desde Inicio:
 - "Vender" → /pos/ — Punto de venta (POS). Todos los cajeros pueden vender acá.

@@ -308,7 +308,7 @@ def ejecutar_herramienta(nombre, entrada, usuario=None):
                 "desde": desde.isoformat(), "hasta": hasta.isoformat(),
                 "productos_vendidos": r["productos"], "unidades": _num(r["unidades"]),
                 "agotados": r["agotados"], "quedan_pocas": r["pocas"],
-                "pantalla": "/inventario/reponer/?ver=vendido",
+                "pantalla": "/inventario/reponer/?ver=pedir",
                 "productos": [
                     {
                         "nombre": f["producto"].nombre, "sku": f["producto"].sku,

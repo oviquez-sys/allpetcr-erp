@@ -24,7 +24,6 @@ from . import canasta
 from . import reponer as rp
 from .etiquetas import TOPE_ETIQUETAS, seleccionar_para_etiquetas, svg_barcode
 from .forms import AjusteInventarioForm, DatosProductoForm, ExistenciaRealForm
-from .models import Agotamiento
 from .services import registrar_movimiento
 
 # Tope de tarjetas dibujadas de una vez. Igual que en el POS: más allá de esto
@@ -387,7 +386,6 @@ def _filtros_reponer(request):
 
 
 @rol_requerido(GERENTE)
-@require_http_methods(["GET", "POST"])
 def reponer(request):
     """Qué se vendió, qué se agotó y cuánto pedir: una sola pantalla
     (26/11/2026). Junta «Lo vendido», «Qué reponer» y «Agotados». Ver
@@ -397,24 +395,8 @@ def reponer(request):
     y en el Inicio, sin costos.
     """
     empresa = empresa_actual(request)
-    if request.method == "POST":
-        aviso = get_object_or_404(
-            Agotamiento, pk=request.POST.get("aviso"), producto__empresa=empresa
-        )
-        decision = request.POST.get("decision", "")
-        if decision not in Agotamiento.Decision.values:
-            messages.error(request, "Elija una decisión de la lista.")
-        else:
-            aviso.decision = decision
-            aviso.nota = (request.POST.get("nota") or "").strip()[:200]
-            # Volver a "Por decidir" borra quién decidió: si no, la lista
-            # diría que alguien decidió algo que en realidad quedó abierto.
-            pendiente = decision == Agotamiento.Decision.PENDIENTE
-            aviso.decidido_por = None if pendiente else request.user
-            aviso.decidido_en = None if pendiente else timezone.now()
-            aviso.save(update_fields=["decision", "nota", "decidido_por", "decidido_en"])
-            messages.success(request, f"{aviso.producto.nombre}: {aviso.get_decision_display()}.")
-        return redirect(request.get_full_path())
+    # Las decisiones (canasta, «No volver a pedir») van por
+    # `reponer_canasta` desde el 11/12/2026; esta pantalla solo muestra.
     f = _filtros_reponer(request)
     d = rp.datos(empresa, f["desde"], f["hasta"], f["ver"], f["proveedor"], f["cubrir"])
     filtros = {k: v for k, v in {
@@ -427,7 +409,6 @@ def reponer(request):
         **d,
         "atajo": f["atajo"], "atajos": rp.ATAJOS, "vistas": rp.VISTAS, "coberturas": rp.COBERTURAS,
         "por_decidir": ag.por_decidir(empresa),
-        "decisiones": Agotamiento.Decision.choices,
         "hoy": timezone.localdate(),
         # Para armar los enlaces sin perder lo demás que se eligió.
         "qs_sin_ver": urlencode({**rango, **{k: v for k, v in filtros.items() if k != "ver"}}),
@@ -444,9 +425,10 @@ def reponer(request):
 @rol_requerido(GERENTE)
 @require_POST
 def reponer_canasta(request):
-    """Agregar, cambiar o sacar de la canasta del pedido (11/12/2026, ver
-    inventario/canasta.py). Con JavaScript responde JSON (static/js/canasta.js);
-    sin él, vuelve a la misma pantalla."""
+    """Agregar, cambiar o sacar de la canasta del pedido, y «No volver a
+    pedir» / «Volver a pedir» (11/12/2026, ver inventario/canasta.py). Con
+    JavaScript responde JSON (static/js/canasta.js); sin él, vuelve a la misma
+    pantalla."""
     from django.utils.http import url_has_allowed_host_and_scheme
 
     empresa = empresa_actual(request)
@@ -459,6 +441,15 @@ def reponer_canasta(request):
                                      usuario=request.user)
         elif accion == "quitar":
             cantidad = canasta.poner(empresa, request.POST.get("producto"), 0)
+        elif accion == "no_pedir":
+            p = canasta.no_volver_a_pedir(empresa, request.POST.get("producto"), usuario=request.user,
+                                          nota=request.POST.get("nota") or "")
+            if request.headers.get("X-Requested-With") != "fetch":
+                messages.success(request, f"{p.nombre}: no se vuelve a pedir.")
+        elif accion == "volver_pedir":
+            p = canasta.volver_a_pedir(empresa, request.POST.get("producto"), usuario=request.user)
+            if request.headers.get("X-Requested-With") != "fetch":
+                messages.success(request, f"{p.nombre} volvió a «Para pedir».")
         elif accion == "sacar":
             ids = [int(x) for x in request.POST.getlist("producto") if str(x).isdigit()]
             n = canasta.sacar(empresa, ids if ids else None)
@@ -505,25 +496,23 @@ def _a_reponer(request, nombre, **fijos):
 
 @rol_requerido(GERENTE)
 def agotados(request):
-    ver = "historial" if request.GET.get("ver") == "historial" else "agotados"
-    return _a_reponer(request, "inventario:reponer", ver=ver)
+    # Desde el 11/12/2026 los agotados están dentro de «Para pedir», arriba.
+    return _a_reponer(request, "inventario:reponer", ver="pedir")
 
 
 @rol_requerido(GERENTE)
 def agotados_excel(request):
-    return _a_reponer(request, "inventario:reponer_excel", ver="agotados")
+    return _a_reponer(request, "inventario:reponer_excel", ver="pedir")
 
 
 @rol_requerido(GERENTE)
 def vendido(request):
-    return _a_reponer(request, "inventario:reponer",
-                      ver="pedir" if request.GET.get("solo") == "reponer" else "vendido")
+    return _a_reponer(request, "inventario:reponer", ver="pedir")
 
 
 @rol_requerido(GERENTE)
 def vendido_excel(request):
-    return _a_reponer(request, "inventario:reponer_excel",
-                      ver="pedir" if request.GET.get("solo") == "reponer" else "vendido")
+    return _a_reponer(request, "inventario:reponer_excel", ver="pedir")
 
 
 @rol_requerido(GERENTE)

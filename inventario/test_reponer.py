@@ -80,7 +80,8 @@ class CuantoPedir(Base):
         self.assertEqual(r["pedir"], 40)        # 2 × 30 − 20
         self.assertEqual(r["estado"], "hay")
         self.assertEqual(l["pedir"], 0)
-        self.assertEqual([f["producto"].sku for f in self.datos()["filas"]], ["RAPIDO"])
+        # 11/12/2026: «Para pedir» trae TODO lo vendido, de lo más urgente a lo menos.
+        self.assertEqual([f["producto"].sku for f in self.datos()["filas"]], ["RAPIDO", "LENTO"])
 
     def test_pedir_para_45_dias(self):
         p = self.producto("P", 80)
@@ -128,15 +129,17 @@ class CuantoPedir(Base):
     def test_no_comprar_mas_no_se_pide(self):
         p = self.producto("ADIOS", 3)
         self.vender(p, 3, hace_dias=2)
-        Agotamiento.objects.filter(producto=p).update(decision=Agotamiento.Decision.NO_COMPRAR)
+        from inventario import canasta
+        canasta.no_volver_a_pedir(self.empresa, p.pk, usuario=self.usuario, nota="Se vende poco")
         self.assertEqual(self.datos()["filas"], [])
         self.assertEqual(self.fila("ADIOS", ver="vendido")["pedir"], 0)
+        self.assertEqual([f["producto"].sku for f in self.datos(ver="no_pedir")["filas"]], ["ADIOS"])
+        self.assertEqual(Agotamiento.objects.get(producto=p).decision, Agotamiento.Decision.NO_COMPRAR)
 
     def test_agotado_sin_ventas_en_el_rango_sigue_para_pedir(self):
         p = self.producto("VIEJO", 1)
         self.vender(p, 1, hace_dias=60)
         self.assertEqual([f["producto"].sku for f in self.datos()["filas"]], ["VIEJO"])
-        self.assertEqual([f["producto"].sku for f in self.datos(ver="agotados")["filas"]], ["VIEJO"])
         self.assertEqual(self.datos(ver="vendido")["filas"], [])
 
     def test_unidad_suelta_dice_cuantas_cajas(self):
@@ -262,10 +265,10 @@ class ExcelDeCadaPestana(Base):
         self.producto("NOSE", 10)
         e = self.producto("DESC", 2)
         self.vender(e, 2, hace_dias=5)
-        Agotamiento.objects.filter(producto=e).update(decision=Agotamiento.Decision.NO_COMPRAR)
         self.client.force_login(self.usuario)
-        esperado = {"pedir": {"AGOT", "POCAS"}, "vendido": {"AGOT", "POCAS", "SOBRA", "DESC"},
-                    "agotados": {"AGOT", "DESC"}, "dormido": {"NOSE"}}
+        from inventario import canasta
+        canasta.no_volver_a_pedir(self.empresa, e.pk)
+        esperado = {"pedir": {"AGOT", "POCAS", "SOBRA"}, "no_pedir": {"DESC"}, "dormido": {"NOSE"}}
         nombres = set()
         for ver, skus in esperado.items():
             r = self.client.get(reverse("inventario:reponer_excel"), {"ver": ver, "atajo": "30"})
@@ -278,13 +281,13 @@ class ExcelDeCadaPestana(Base):
             self.assertEqual(vistos, {f["producto"].sku for f in self.datos(ver=ver)["filas"]}, ver)
             if ver != "dormido":
                 self.assertEqual(wb["Resumen"]["A1"].value, reponer.VISTAS[ver].upper())
-        self.assertEqual(len(nombres), 4)                    # un nombre de archivo por pestaña
+        self.assertEqual(len(nombres), 3)                    # un nombre de archivo por pestaña
         self.assertIn("para_pedir_", next(n for n in nombres if "para_pedir" in n))
 
     def test_el_boton_dice_de_que_pestana_es(self):
         self.client.force_login(self.usuario)
-        r = self.client.get(reverse("inventario:reponer"), {"ver": "agotados"})
-        self.assertContains(r, "Excel de «Agotados»")
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "no_pedir"})
+        self.assertContains(r, "Excel de «No volver a pedir»")
 
 
 class CanastaDelPedido(PantallaYExcel):
@@ -337,7 +340,7 @@ class CanastaDelPedido(PantallaYExcel):
         self.assertEqual(wb.sheetnames, ["Resumen", "Belina", "Sin proveedor"])
         self.assertEqual(wb["Resumen"]["A1"].value, "CANASTA")
         self.assertEqual((wb["Belina"]["C5"].value, wb["Belina"]["I5"].value), ("Producto BEL-77", 25))
-        self.assertIn("sugería 40", wb["Belina"]["L5"].value)
+        self.assertFalse(wb["Belina"]["L5"].value)         # sin «sugería» (11/12/2026)
         self.assertEqual(wb["Sin proveedor"]["I5"].value, 3)
 
     def test_ya_se_le_pidio_saca_solo_lo_de_ese_proveedor(self):
@@ -353,3 +356,62 @@ class CanastaDelPedido(PantallaYExcel):
         r = self.client.get(reverse("inventario:reponer"))
         self.assertContains(r, "🛒 Agregar")
         self.assertContains(r, 'class="rp-btn cn-pill"')
+
+    def test_la_casilla_viene_en_blanco(self):
+        """11/12/2026, Oscar: sin cantidad sugerida; la decide quien pide."""
+        html = self.client.get(reverse("inventario:reponer")).content.decode()
+        self.assertIn('placeholder="Cant."', html)
+        self.assertNotIn('name="cantidad" min="1" step="1" inputmode="numeric" required placeholder="Cant."\n                   aria-label="Cuántas pedir" value="40"', html)
+        import re
+        self.assertEqual(re.findall(r'aria-label="Cuántas pedir" value="(\d+)"', html), [])
+        self.poner(self.bel, 25)
+        html = self.client.get(reverse("inventario:reponer")).content.decode()
+        self.assertEqual(re.findall(r'aria-label="Cuántas pedir" value="(\d+)"', html), ["25"])   # lo que está en la canasta
+
+
+class UnaSolaListaPorPrioridad(Base):
+    """11/12/2026. Oscar: «Ya repuestos» no sirve; «Para pedir» junta lo vendido
+    y lo agotado, ordenado por prioridad según lo que queda, y ahí se decide «No
+    volver a pedir», que tiene su propia pestaña."""
+
+    def test_orden_agotados_primero_y_despues_lo_que_se_acaba_antes(self):
+        agot_lento = self.producto("AGOT-LENTO", 1)
+        self.vender(agot_lento, 1, hace_dias=5)
+        agot_rapido = self.producto("AGOT-RAPIDO", 20)
+        self.vender(agot_rapido, 20, hace_dias=5)
+        poco = self.producto("POCO", 12)
+        self.vender(poco, 10, hace_dias=5)              # quedan 2: alcanza poco
+        mucho = self.producto("MUCHO", 100)
+        self.vender(mucho, 10, hace_dias=5)             # quedan 90: alcanza mucho
+        self.assertEqual([f["producto"].sku for f in self.datos()["filas"]],
+                         ["AGOT-RAPIDO", "AGOT-LENTO", "POCO", "MUCHO"])
+
+    def test_ya_no_hay_pestanas_viejas(self):
+        self.assertEqual(list(reponer.VISTAS), ["pedir", "dormido", "no_pedir", "canasta"])
+        self.client.force_login(self.usuario)
+        r = self.client.get(reverse("inventario:reponer"), {"ver": "historial"})
+        self.assertEqual(r.context["ver"], "pedir")
+
+    def test_no_volver_a_pedir_y_volver(self):
+        from inventario import canasta
+        p = self.producto("X", 1)
+        self.vender(p, 1, hace_dias=2)                    # se agota: queda por decidir
+        self.client.force_login(self.usuario)
+        canasta.poner(self.empresa, p.pk, 5)
+        r = self.client.post(reverse("inventario:reponer_canasta"), {"accion": "no_pedir", "producto": p.pk},
+                             HTTP_X_REQUESTED_WITH="fetch").json()
+        self.assertTrue(r["ok"])
+        self.assertEqual(r["productos"], 0)                # salió también de la canasta
+        self.assertNotIn("X", [f["producto"].sku for f in self.datos()["filas"]])
+        self.client.post(reverse("inventario:reponer_canasta"), {"accion": "volver_pedir", "producto": p.pk})
+        self.assertIn("X", [f["producto"].sku for f in self.datos()["filas"]])
+        self.assertEqual(Agotamiento.objects.get(producto=p).decision, Agotamiento.Decision.PEDIR)
+
+    def test_agregar_un_agotado_a_la_canasta_es_decidir_que_se_pide(self):
+        from inventario import canasta
+        from inventario.agotados import por_decidir
+        p = self.producto("Y", 1)
+        self.vender(p, 1, hace_dias=2)
+        self.assertEqual(por_decidir(self.empresa), 1)
+        canasta.poner(self.empresa, p.pk, 3, usuario=self.usuario)
+        self.assertEqual(por_decidir(self.empresa), 0)

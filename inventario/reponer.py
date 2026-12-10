@@ -64,11 +64,13 @@ from .models import Agotamiento
 from .vendido import ATAJOS, normalizar, rango_de_atajo, vendidas_netas
 
 VISTAS = {
+    # 11/12/2026: «Para pedir» junta lo que antes eran «Todo lo vendido» y
+    # «Agotados», de lo más urgente a lo menos, y ahí mismo se decide. «Ya
+    # repuestos» se quitó (Oscar: «una vez repuesto se suma al inventario y
+    # listo»). Lo descartado vive en «No volver a pedir».
     "pedir": "Para pedir",
-    "vendido": "Todo lo vendido",
-    "agotados": "Agotados",
-    "historial": "Ya repuestos",
     "dormido": "No se vende",
+    "no_pedir": "No volver a pedir",
     # La canasta del pedido (11/12/2026, inventario/canasta.py): lo que
     # ustedes eligieron, con su cantidad. Va de última: es donde se termina.
     "canasta": "Canasta",
@@ -78,11 +80,9 @@ VISTAS = {
 # creyó que el Excel traía siempre lo mismo; los cinco salían con el mismo
 # nombre de archivo y la misma portada).
 EXPLICA = {
-    "pedir": "Solo lo que hay que pedir: agotados, los que se acaban antes de que llegue un pedido y los "
-             "que la venta pide reponer. No trae lo marcado «No comprar más».",
-    "vendido": "Todo lo que se vendió en esas fechas, con cuánto queda y cuánto habría que pedir.",
-    "agotados": "Lo que está en cero, con la decisión de cada uno: volver a pedir, no comprar más o por decidir.",
-    "historial": "Lo que se agotó y ya volvió a entrar en esas fechas.",
+    "pedir": "Todo lo vendido en esas fechas y todo lo agotado, de lo más urgente a lo menos: primero lo "
+             "agotado y después lo que se acaba antes. Lo marcado «No volver a pedir» sale de aquí.",
+    "no_pedir": "Lo que decidieron no volver a pedir. «Volver a pedir» lo regresa a «Para pedir».",
     "dormido": "Lo que tiene existencia y no se vendió ni una vez en esas fechas.",
     "canasta": "Lo que ustedes eligieron pedir, con la cantidad que pusieron. El Excel trae una hoja por proveedor.",
 }
@@ -117,7 +117,6 @@ ATAJO_INICIAL = "30"
 
 AGOTADO, POCAS, HAY = "agotado", "pocas", "hay"
 ESTADOS = {AGOTADO: "Agotado", POCAS: "Quedan pocas", HAY: "Hay"}
-_ORDEN = {AGOTADO: 0, POCAS: 1, HAY: 2}
 
 
 def leer_rango(get):
@@ -181,8 +180,11 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     from catalogo.models import Producto
 
     from .canasta import cantidades as en_la_canasta
+    from .canasta import descartados as no_volver
 
-    ver = ver if ver in VISTAS else "pedir"
+    # «vendido» ya no es pestaña (11/12/2026) pero lo sigue usando el chat
+    # (`vendido.filas`): todo lo vendido, sin los agotados que no se vendieron.
+    ver = ver if ver in VISTAS or ver == "vendido" else "pedir"
     if ver == "dormido":
         return dormidos(empresa, desde, hasta, proveedor, cubrir)
     dias_rango = (hasta - desde).days + 1
@@ -195,25 +197,22 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
         base = vendidas_netas(empresa, base_desde, base_hasta)
 
     # Qué avisos de agotado entran según la vista.
-    avisos = Agotamiento.objects.filter(producto__empresa=empresa).select_related("decidido_por", "movimiento")
-    if ver == "historial":
-        avisos = avisos.filter(repuesto_en__isnull=False, repuesto_en__date__gte=desde,
-                               repuesto_en__date__lte=hasta).order_by("-repuesto_en", "-id")
-    else:
-        avisos = avisos.filter(repuesto_en__isnull=True).order_by("-fecha", "-id")
+    avisos = (Agotamiento.objects.filter(producto__empresa=empresa, repuesto_en__isnull=True)
+              .select_related("decidido_por", "movimiento").order_by("-fecha", "-id"))
     aviso_de = {}
     for a in avisos:
         aviso_de.setdefault(a.producto_id, a)
     canasta = en_la_canasta(empresa)
+    descartes = no_volver(empresa)
 
     if ver == "canasta":
         ids = set(canasta)
-    elif ver in ("agotados", "historial"):
-        ids = set(aviso_de)
+    elif ver == "no_pedir":
+        ids = set(descartes)
     elif ver == "vendido":
         ids = set(vendidas)
-    else:   # pedir: lo vendido más los agotados abiertos que no descartaron
-        ids = set(vendidas) | {pid for pid, a in aviso_de.items() if a.decision != Agotamiento.Decision.NO_COMPRAR}
+    else:   # pedir: todo lo vendido y todo lo agotado, menos lo descartado
+        ids = (set(vendidas) | set(aviso_de)) - set(descartes)
 
     productos = list(Producto.objects.filter(empresa=empresa, pk__in=ids).select_related("categoria", "empresa"))
     costos = reposiciones(productos) if productos else {}
@@ -248,7 +247,7 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
         if proveedor:
             elegido = prov
         aviso = aviso_de.get(p.pk)
-        descartado = aviso is not None and aviso.decision == Agotamiento.Decision.NO_COMPRAR
+        descartado = descartes.get(p.pk)
         stock = p.stock_actual
         diaria = Decimal(str(base.get(p.pk, 0))) / Decimal(str(dias[p.pk])) if base.get(p.pk) else Decimal("0")
         alcanza = (stock / diaria) if diaria > 0 and stock > 0 else (Decimal("0") if diaria > 0 else None)
@@ -268,8 +267,6 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             estado = POCAS
         else:
             estado = HAY
-        if ver == "pedir" and not (pedir > 0 or (estado != HAY and not descartado)):
-            continue
         costo = costos.get(p.pk) or p.costo_promedio or None
         caja = cajas.get(p.pk)
         filas.append({
@@ -293,14 +290,19 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             "estado_texto": ESTADOS[estado],
             "aviso": aviso,
             "descartado": descartado,
+            "por_decidir": bool(aviso and aviso.decision == Agotamiento.Decision.PENDIENTE),
             "veces": veces.get(p.pk, 0),
             "caja": caja,
             "cajas": math.ceil(pedir / caja.unidades_por_empaque) if caja and pedir else 0,
             "dias_agotado": (hoy - timezone.localtime(aviso.fecha).date()).days if aviso and not aviso.repuesto_en else None,
         })
-    filas.sort(key=lambda f: (_ORDEN[f["estado"]], -f["pedir"], -f["vendidas"], f["producto"].nombre))
-    if ver == "agotados":   # primero los que esperan decisión
-        filas.sort(key=lambda f: f["aviso"].decision != Agotamiento.Decision.PENDIENTE)
+    # Prioridad (11/12/2026, Oscar: «ordenado por prioridad dependiendo de la
+    # cantidad que queda»): primero lo agotado (lo que más se vende, arriba),
+    # después lo que se acaba antes; lo que no tiene ritmo de venta, al final.
+    filas.sort(key=lambda f: (
+        f["estado"] != AGOTADO,
+        -f["diaria"] if f["estado"] == AGOTADO else (f["alcanza"] if f["alcanza"] is not None else 10 ** 9),
+        -f["vendidas"], f["producto"].nombre))
     grupos = []
     if ver == "canasta":    # por proveedor, como se va a pedir
         filas.sort(key=lambda f: (f["proveedor"] == "", f["proveedor"].lower(), f["producto"].nombre.lower()))
@@ -495,15 +497,13 @@ def excel(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             p, a = f["producto"], f["aviso"]
             nota = []
             if f["descartado"]:
-                nota.append("Decidieron no comprar más")
-            elif a and a.decision == Agotamiento.Decision.PEDIR:
-                nota.append("Decidieron volver a pedir")
-            if a and a.nota:
-                nota.append(a.nota)
+                nota.append("No volver a pedir")
+                if f["descartado"].nota:
+                    nota.append(f["descartado"].nota)
+            elif a and a.decision == Agotamiento.Decision.PENDIENTE:
+                nota.append("Agotado, por decidir")
             if f["caja"]:
                 nota.append(f"Se pide por caja de {f['caja'].unidades_por_empaque:g}: {f['caja'].nombre}")
-            if d["ver"] == "canasta" and f["sugerido"] != f["pedir"]:
-                nota.append(f"El cálculo sugería {f['sugerido']}")
             ws.append([
                 f["codigo_proveedor"], p.codigo_barras, p.nombre, p.marca,
                 float(f["vendidas"]), float(f["quedan"]), f["alcanza"], f["estado_texto"],

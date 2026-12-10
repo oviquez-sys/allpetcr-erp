@@ -4,84 +4,119 @@
 {% block title %}Reponer{% endblock %}
 
 {% block extrahead %}{{ block.super }}<script src="{% static 'js/canasta.js' %}" defer></script><style>
-/* Reponer (26/11/2026): junta Lo vendido, Qué reponer y Agotados. Ver inventario/reponer.py. */
+/* Reponer (26/11/2026; ver inventario/reponer.py). Rediseño del 11/12/2026,
+   pedido de Oscar: «reordená la información, que la foto se vea más grande,
+   sin la cantidad sugerida, super amigable, estilo Apple». Cada producto es
+   una fila amplia (foto grande · qué es · números · decisión) en vez de una
+   tabla de nueve columnas. */
 body{background-color:#f5f5f7 !important}
-.rp-wrap{max-width:1200px;margin:0 auto}
-.rp-title{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px}
-.rp-sub{font-size:14px;color:#6e6e73;margin-bottom:16px;line-height:1.5;max-width:860px}
-.rp-card{background:#fff;border-radius:18px;padding:18px;box-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);margin-bottom:16px}
-.rp-atajos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.rp-chip{padding:7px 13px;border-radius:980px;border:1px solid #d9d9de;background:#fff;color:#0B3161 !important;font-size:13.5px;text-decoration:none;white-space:nowrap}
-.rp-chip.on{background:#0B3161;color:#fff !important;border-color:#0B3161}
+.rp-wrap{max-width:1180px;margin:0 auto;color:#1d1d1f;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.rp-title{font-size:34px;font-weight:700;letter-spacing:-.025em;margin:4px 0 4px}
+.rp-sub{font-size:15px;color:#6e6e73;margin-bottom:22px;line-height:1.5;max-width:760px}
+.rp-card{background:#fff;border-radius:20px;padding:20px 22px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 6px 20px rgba(0,0,0,.04);margin-bottom:18px}
+
+/* Filtros */
+.rp-atajos{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.rp-chip{padding:7px 14px;border-radius:980px;background:#f2f2f4;color:#1d1d1f !important;font-size:13.5px;text-decoration:none;white-space:nowrap;transition:background .15s}
+.rp-chip:hover{background:#e8e8ed}
+.rp-chip.on{background:#1d1d1f;color:#fff !important}
 .rp-form{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
-.rp-f label{display:block;font-size:12px;color:#6e6e73;margin-bottom:4px}
-.rp-f input,.rp-f select{padding:9px 11px;border:1px solid #d9d9de;border-radius:10px;font-size:14px;background:#fbfbfd;min-height:40px;box-sizing:border-box}
-.rp-btn{display:inline-flex;align-items:center;padding:10px 16px;border:none;border-radius:12px;background:#0B3161;color:#fff !important;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;min-height:40px;box-sizing:border-box;white-space:nowrap}
-.rp-btn.sec{background:#fff;color:#0B3161 !important;border:1px solid #0B3161}
+.rp-f label{display:block;font-size:12px;color:#6e6e73;margin-bottom:5px}
+.rp-f input,.rp-f select{padding:9px 12px;border:1px solid #e0e0e5;border-radius:11px;font-size:14px;background:#fbfbfd;min-height:40px;box-sizing:border-box;color:#1d1d1f}
+.rp-btn{display:inline-flex;align-items:center;gap:6px;padding:10px 18px;border:none;border-radius:980px;background:#0B3161;color:#fff !important;font-size:14px;font-weight:600;cursor:pointer;text-decoration:none;min-height:40px;box-sizing:border-box;white-space:nowrap}
+.rp-btn.sec{background:#f2f2f4;color:#0B3161 !important}
+.rp-btn.sec:hover{background:#e8e8ed}
 .rp-acciones{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
-.rp-tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid #e5e5ea}
-.rp-tab{padding:10px 14px;font-size:15px;font-weight:600;color:#6e6e73 !important;text-decoration:none;border-bottom:3px solid transparent;margin-bottom:-1px}
-.rp-tab.on{color:#0B3161 !important;border-bottom-color:#0B3161}
-.rp-explica{font-size:13.5px;color:#3a3a3c;margin:-6px 0 14px}
-.rp-tab .n{display:inline-block;min-width:20px;padding:1px 7px;margin-left:4px;border-radius:980px;background:#b5231a;color:#fff;font-size:12px;text-align:center}
-.rp-res{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
-.rp-kpi{background:#fff;border-radius:14px;padding:12px 16px;box-shadow:0 1px 3px rgba(0,0,0,.04);min-width:110px}
-.rp-kpi b{display:block;font-size:22px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
-.rp-kpi span{font-size:12.5px;color:#6e6e73}
-.rp-kpi.rojo b{color:#b5231a}.rp-kpi.ambar b{color:#a35c00}.rp-kpi.azul b{color:#0B3161}
-.rp-nota{font-size:13px;color:#6e6e73;margin-bottom:10px;line-height:1.5}
-.rp-nota b{color:#3a3a3c}
-.rp-prov{background:#fff;border-radius:14px;padding:12px 16px;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.04);font-size:14px;line-height:1.7;border-left:4px solid #0B3161}
+.rp-btn.cn-pill{background:#fff4e0;color:#7a4a00 !important}
+.rp-btn.cn-pill b{display:inline-block;min-width:20px;padding:1px 7px;border-radius:980px;background:#c2410c;color:#fff;font-size:12.5px;text-align:center}
+
+/* Pestañas: control segmentado */
+.seg{display:inline-flex;flex-wrap:wrap;background:#e8e8ed;border-radius:13px;padding:3px;gap:2px;margin-bottom:18px}
+.seg a{padding:8px 16px;border-radius:10px;font-size:14px;font-weight:600;color:#1d1d1f !important;text-decoration:none;white-space:nowrap}
+.seg a.on{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.seg .n{display:inline-block;min-width:18px;padding:0 6px;margin-left:6px;border-radius:980px;background:#d70015;color:#fff;font-size:11.5px;line-height:18px;text-align:center}
+.seg .n.cn{background:#c2410c}
+.rp-explica{font-size:14px;color:#6e6e73;margin:0 0 18px}
+
+/* Resumen */
+.rp-res{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+.rp-kpi{background:#fff;border-radius:18px;padding:14px 18px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.rp-kpi b{display:block;font-size:26px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.rp-kpi span{font-size:13px;color:#6e6e73}
+.rp-kpi.rojo b{color:#d70015}.rp-kpi.ambar b{color:#c2410c}.rp-kpi.azul b{color:#0B3161}
+.rp-prov{background:#fff;border-radius:18px;padding:14px 18px;margin-bottom:18px;box-shadow:0 1px 2px rgba(0,0,0,.03);font-size:14px;line-height:1.7}
 .rp-prov a{color:#0B3161}
-small.llega{color:#0B3161;font-weight:600}
-table{width:100%;border-collapse:collapse;font-size:14px}
-th{text-align:left;font-size:12px;color:#6e6e73;padding:8px 10px;border-bottom:1px solid #eee;white-space:nowrap}
-td{padding:10px;border-bottom:1px solid #f4f4f6;vertical-align:middle}
-th.n,td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-td.pedir b{font-size:18px;color:#0B3161}
-.prod{display:flex;gap:10px;align-items:center}
-.prod small{color:#6e6e73}
-.cod{font-weight:700}
+.rp-nota{font-size:13.5px;color:#6e6e73;line-height:1.55;padding:2px 4px 14px}
+.rp-nota b{color:#1d1d1f}
+.rp-nota details{margin-top:4px}
+.rp-nota summary{cursor:pointer;color:#0B3161}
+
+/* Cada producto */
+.lista{background:#fff;border-radius:20px;box-shadow:0 1px 2px rgba(0,0,0,.03),0 6px 20px rgba(0,0,0,.04);overflow:hidden}
+.it{display:grid;grid-template-columns:96px minmax(0,1fr) auto 270px;gap:22px;align-items:center;padding:18px 22px;border-top:1px solid #f0f0f2}
+.it:first-child,.grupo + .it{border-top:none}
+.it.en-canasta{background:#f6fbf7}
+.it-foto .foto-prod{display:block;object-fit:contain;background:#fff;border:1px solid #f0f0f2}
+.it-tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.it-nombre{font-size:16.5px;font-weight:600;line-height:1.3;letter-spacing:-.01em}
+.it-nombre a{color:#1d1d1f}
+.it-meta{font-size:13px;color:#6e6e73;margin-top:4px;line-height:1.45}
+.it-meta .cod{color:#1d1d1f;font-weight:600}
+.it-meta a{color:#0B3161}
+.it-meta .llega{color:#0B3161;font-weight:600}
+.it-datos{display:flex;gap:22px}
+.it-datos div{text-align:center;min-width:58px}
+.it-datos b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.it-datos b.rojo{color:#d70015}.it-datos b.ambar{color:#c2410c}
+.it-datos span{font-size:11.5px;color:#6e6e73;text-transform:uppercase;letter-spacing:.04em}
+.it-accion{display:flex;flex-direction:column;align-items:stretch;gap:8px}
 .tag{display:inline-block;padding:3px 10px;border-radius:980px;font-size:12px;font-weight:600;white-space:nowrap}
-.tag.agotado{background:#fff0ee;color:#b5231a}
-.tag.pocas{background:#fff6e5;color:#a35c00}
-.tag.hay{background:#efeff1;color:#3a3a3c}
-.tag.PEN{background:#b5231a;color:#fff}
-.tag.PED{background:rgba(11,49,97,.1);color:#0B3161}
-.tag.NO{background:#efeff1;color:#3a3a3c}
-.estado{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
-.dec{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.dec select,.dec input{padding:7px 9px;border:1px solid #d9d9de;border-radius:9px;font-size:13px;background:#fbfbfd}
-.dec input{width:140px}
-.dec button{padding:7px 12px;border-radius:9px;border:1px solid #0B3161;background:#0B3161;color:#fff;font-size:13px;cursor:pointer}
-.quien{font-size:11.5px;color:#6e6e73}
-.vacio{padding:30px;text-align:center;color:#6e6e73}
-.total td{font-weight:800;border-top:2px solid #0B3161;border-bottom:none}
-.solo-movil{display:none}
-.solo-movil .tag{margin-top:4px}
-.tabla-scroll{overflow-x:auto}
-/* Canasta del pedido (11/12/2026, inventario/canasta.py) */
-.rp-btn.cn-pill{background:#fff6e5;color:#7a4a00 !important;border:1px solid #f0c97a}
-.rp-btn.cn-pill b{display:inline-block;min-width:20px;margin-left:6px;padding:1px 7px;border-radius:980px;background:#a35c00;color:#fff;font-size:12.5px;text-align:center}
-.rp-tab .n.cn{background:#a35c00}
-.cn{display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:nowrap}
-.cn input{width:64px;padding:7px 6px;border:1px solid #d9d9de;border-radius:9px;font-size:14px;text-align:center;background:#fbfbfd}
-.cn button{padding:7px 11px;border-radius:9px;border:1px solid #0B3161;background:#0B3161;color:#fff;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
-.cn.en button.cn-poner{background:#e8f5ec;border-color:#1d6b3a;color:#1d6b3a}
-.cn.en.cambio button.cn-poner{background:#0B3161;border-color:#0B3161;color:#fff}
-.cn button.cn-quitar{background:#fff;color:#b5231a;border-color:#e5b3ae;padding:7px 9px}
-tr.en-canasta td{background:#fbfdf9}
-tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
-.cn-grupos{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:14px}
-.cn-grupo{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.04);border-left:4px solid #a35c00;font-size:13.5px;line-height:1.6}
-.cn-grupo b.nom{font-size:15px;color:#0B3161}
-.cn-grupo form{margin-top:6px}
-.cn-grupo button,.cn-vaciar button{padding:6px 11px;border-radius:9px;border:1px solid #d9d9de;background:#fff;color:#3a3a3c;font-size:12.5px;cursor:pointer}
-.cn-vaciar{display:inline}
-@media(max-width:800px){.rp-acciones{margin-left:0}.c-costo{display:none}}
-@media(max-width:600px){.c-prov,.c-foto,.c-alc,.c-barras{display:none}.sin-dec .c-est{display:none}.solo-movil{display:block}td,th{padding:9px 6px}
-  .tag{white-space:normal;text-align:center;padding:3px 7px}.rp-tab{padding:9px 10px;font-size:14px}.dec input{width:100%}}
-@media print{.rp-card.filtros,.rp-tabs,.dec,#header,.breadcrumbs,#footer{display:none !important}.rp-card{box-shadow:none;padding:0}}
+.tag.agotado{background:#ffeceb;color:#d70015}
+.tag.pocas{background:#fff4e0;color:#c2410c}
+.tag.hay{background:#f2f2f4;color:#6e6e73}
+.tag.PEN{background:#d70015;color:#fff}
+.tag.NO{background:#f2f2f4;color:#1d1d1f}
+.grupo{padding:12px 22px;background:#fafafc;font-size:13px;font-weight:700;color:#6e6e73;text-transform:uppercase;letter-spacing:.05em;border-top:1px solid #f0f0f2}
+.grupo:first-child{border-top:none}
+.vacio{padding:48px 24px;text-align:center;color:#6e6e73;font-size:15px}
+.pie{display:flex;justify-content:flex-end;gap:24px;padding:16px 22px;border-top:1px solid #f0f0f2;font-size:15px}
+.pie b{font-size:18px;font-variant-numeric:tabular-nums}
+
+/* Canasta y decisiones (inventario/canasta.py, static/js/canasta.js) */
+.cn{display:flex;gap:8px;align-items:center}
+.cn input{width:74px;padding:10px 8px;border:1px solid #e0e0e5;border-radius:12px;font-size:16px;text-align:center;background:#fbfbfd;color:#1d1d1f}
+.cn input:focus{outline:none;border-color:#0B3161;box-shadow:0 0 0 4px rgba(11,49,97,.12)}
+.cn button{flex:1;padding:10px 14px;border-radius:980px;border:none;background:#0B3161;color:#fff;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.cn.en button.cn-poner{background:#e3f4e8;color:#1d6b3a}
+.cn.en.cambio button.cn-poner{background:#0B3161;color:#fff}
+.cn button.cn-quitar{flex:0 0 auto;background:#f2f2f4;color:#d70015;padding:10px 13px}
+.np{display:flex;justify-content:center}
+.np-link{background:none;border:none;color:#6e6e73;font-size:13px;cursor:pointer;padding:2px 4px}
+.np-link:hover{color:#d70015;text-decoration:underline}
+.np-btn{width:100%;padding:10px 14px;border-radius:980px;border:none;background:#f2f2f4;color:#0B3161;font-size:14px;font-weight:600;cursor:pointer}
+.cn-grupos{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-bottom:18px}
+.cn-grupo{background:#fff;border-radius:18px;padding:16px 18px;box-shadow:0 1px 2px rgba(0,0,0,.03);font-size:14px;line-height:1.6}
+.cn-grupo b.nom{font-size:16px}
+.cn-grupo .llega{color:#0B3161;font-weight:600;font-size:13px}
+.cn-grupo form{margin-top:10px}
+.cn-grupo button,.cn-vaciar button{padding:8px 14px;border-radius:980px;border:none;background:#f2f2f4;color:#1d1d1f;font-size:13px;font-weight:600;cursor:pointer}
+.cn-vaciar{display:inline-block;margin-top:8px}
+.quien{font-size:12.5px;color:#6e6e73}
+
+@media(max-width:980px){
+  .it{grid-template-columns:80px minmax(0,1fr);gap:14px 16px}
+  .it-datos{grid-column:1/-1;justify-content:space-around;background:#fafafc;border-radius:14px;padding:10px 6px}
+  .it-accion{grid-column:1/-1}
+  .rp-acciones{margin-left:0}
+}
+@media(max-width:600px){
+  .rp-title{font-size:28px}
+  .it{grid-template-columns:64px minmax(0,1fr);padding:16px}
+  .it-foto .foto-prod{width:64px !important;height:64px !important}
+  .it-datos{gap:8px}.it-datos b{font-size:17px}
+  .seg a{padding:7px 11px;font-size:13.5px}
+}
+@media print{.rp-card.filtros,.seg,.it-accion,#header,.breadcrumbs,#footer{display:none !important}.lista,.rp-card{box-shadow:none}}
 </style>{% endblock %}
 
 {% block content_title %}{% endblock %}
@@ -89,8 +124,7 @@ tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
 {% block content %}
 <div class="rp-wrap">
   <div class="rp-title">Reponer</div>
-  <div class="rp-sub">Qué se vendió en las fechas que elijás, qué se agotó y cuánto pedir de cada producto, con el proveedor y su código.
-    El Excel trae una hoja por proveedor, lista para mandar el pedido.</div>
+  <div class="rp-sub">Lo que se vende y lo que se agotó, de lo más urgente a lo menos. Elegí qué pedir y cuánto: va a la canasta, y de ahí sale el Excel con una hoja por proveedor.</div>
 
   <div class="rp-card filtros">
     <div class="rp-atajos">
@@ -107,26 +141,20 @@ tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
           <option value="">Todos</option>
           {% for p in proveedores %}<option value="{{ p }}" {% if p == proveedor %}selected{% endif %}>{{ p }}</option>{% endfor %}
         </select></div>
-      <div class="rp-f"><label for="cubrir">Pedir para</label>
-        <select id="cubrir" name="cubrir">
-          {% for n in coberturas %}<option value="{{ n }}" {% if n == cubrir %}selected{% endif %}>{{ n }} días</option>{% endfor %}
-        </select></div>
       <button class="rp-btn" type="submit">Ver</button>
       <div class="rp-acciones">
-        <a class="rp-btn cn-pill" href="?{{ qs_sin_ver }}&ver=canasta" title="Lo que van a pedir">🛒 Canasta<b data-cn-n>{{ canasta.productos }}</b></a>
+        <a class="rp-btn cn-pill" href="?{{ qs_sin_ver }}&ver=canasta" title="Lo que van a pedir">🛒 Canasta <b data-cn-n>{{ canasta.productos }}</b></a>
         <a class="rp-btn sec" href="{% url 'inventario:reponer_excel' %}?{{ qs }}" title="{{ explica }}">⬇ Excel de «{{ nombre_vista }}»</a>
-        <a class="rp-btn sec" href="{% url 'compras:proveedores' %}">Proveedores y entregas</a>
-        <button class="rp-btn sec" type="button" onclick="window.print()">Imprimir</button>
+        <a class="rp-btn sec" href="{% url 'compras:proveedores' %}">Proveedores</a>
       </div>
     </form>
   </div>
 
-  <div class="rp-tabs">
+  <nav class="seg" aria-label="Pestañas">
     {% for clave, etiqueta in vistas.items %}
-      <a class="rp-tab {% if clave == ver %}on{% endif %}" href="?{{ qs_sin_ver }}&ver={{ clave }}">{% if clave == "canasta" %}🛒 {% endif %}{{ etiqueta }}{% if clave == "agotados" and por_decidir %}<span class="n" title="Por decidir">{{ por_decidir }}</span>{% endif %}{% if clave == "canasta" %}<span class="n cn" data-cn-n{% if not canasta.productos %} hidden{% endif %}>{{ canasta.productos }}</span>{% endif %}</a>
+      <a class="{% if clave == ver %}on{% endif %}" href="?{{ qs_sin_ver }}&ver={{ clave }}">{% if clave == "canasta" %}🛒 {% endif %}{{ etiqueta }}{% if clave == "pedir" and por_decidir %}<span class="n" title="Agotados sin decidir">{{ por_decidir }}</span>{% endif %}{% if clave == "canasta" %}<span class="n cn" data-cn-n{% if not canasta.productos %} hidden{% endif %}>{{ canasta.productos }}</span>{% endif %}</a>
     {% endfor %}
-  </div>
-  <div class="rp-explica">{{ explica }}</div>
+  </nav>
 
   {% if proveedor_ficha %}{% with p=proveedor_ficha %}
   <div class="rp-prov">
@@ -136,56 +164,26 @@ tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
   </div>
   {% endwith %}{% endif %}
 
-  {% if ver == "dormido" %}
+  {# ---------------- Resumen ---------------- #}
   <div class="rp-res">
+  {% if ver == "dormido" %}
     <div class="rp-kpi"><b>{{ resumen.productos }}</b><span>productos sin vender</span></div>
     <div class="rp-kpi"><b>{{ resumen.unidades|floatformat:"-2" }}</b><span>unidades en bodega</span></div>
-    <div class="rp-kpi rojo"><b>₡{{ resumen.valor|crc:0 }}</b><span>plata parada (a costo)</span></div>
+    <div class="rp-kpi rojo"><b>₡{{ resumen.valor|crc:0 }}</b><span>plata parada</span></div>
     <div class="rp-kpi ambar"><b>{{ resumen.nunca }}</b><span>nunca se han vendido</span></div>
-  </div>
-  <div class="rp-card">
-    <div class="rp-nota"><b>Sin una sola venta del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}</b>{% if proveedor %} · {{ proveedor }}{% endif %}.
-      Tienen existencia y ya estaban antes de esas fechas (lo que acaba de llegar no cuenta). Primero lo que más plata tiene parada.
-      Sirve para decidir qué poner en promoción, qué no volver a pedir o qué devolver al proveedor.</div>
-    {% if filas %}
-    <div class="tabla-scroll">
-    <table>
-      <thead><tr><th>Producto</th><th class="c-prov">Proveedor</th><th class="n">Quedan</th><th class="n c-costo">Costo</th>
-        <th class="n">Valor</th><th class="n c-alc">Última venta</th><th class="n">Sin vender</th></tr></thead>
-      <tbody>
-      {% for f in filas %}
-        <tr>
-          <td><div class="prod"><span class="c-foto">{% foto_producto f.producto 40 "clickable-product-img" %}</span>
-            <div><a href="{% url 'inventario:ajuste_producto' f.producto.pk %}">{{ f.producto.nombre }}</a><br>
-              <small>{% if f.codigo_proveedor %}<span class="cod">Cód. {{ f.codigo_proveedor }}</span>{% endif %}<span class="c-barras">{% if f.codigo_proveedor %} · {% endif %}{% if f.producto.codigo_barras %}Barras {{ f.producto.codigo_barras }}{% else %}SKU {{ f.producto.sku }}{% endif %}</span></small>
-              {% if f.proveedor %}<small class="solo-movil">{{ f.proveedor }}</small>{% endif %}
-              {% if f.ultima_compra %}<br><small>Última compra {{ f.ultima_compra|date:"d/m/Y" }}</small>{% endif %}
-            </div></div></td>
-          <td class="c-prov">{{ f.proveedor|default:"—" }}</td>
-          <td class="n">{{ f.quedan|floatformat:"-2" }}</td>
-          <td class="n c-costo">₡{{ f.costo|crc:0 }}</td>
-          <td class="n"><b>₡{{ f.valor|crc:0 }}</b></td>
-          <td class="n c-alc">{% if f.ultima_venta %}{{ f.ultima_venta|date:"d/m/Y" }}{% else %}Nunca{% endif %}</td>
-          <td class="n">{{ f.dias_sin_vender }} día{{ f.dias_sin_vender|pluralize }}</td>
-        </tr>
-      {% endfor %}
-        <tr class="total"><td>Total</td><td class="c-prov"></td><td class="n">{{ resumen.unidades|floatformat:"-2" }}</td><td class="c-costo"></td>
-          <td class="n">₡{{ resumen.valor|crc:0 }}</td><td class="c-alc"></td><td></td></tr>
-      </tbody>
-    </table>
-    </div>
-    {% else %}<div class="vacio">Todo lo que tiene existencia se vendió al menos una vez en esas fechas.</div>{% endif %}
-  </div>
-  {% else %}
-  <div class="rp-res">
+  {% elif ver == "canasta" %}
     <div class="rp-kpi"><b>{{ resumen.productos }}</b><span>productos</span></div>
-    <div class="rp-kpi"><b>{{ resumen.vendidas|floatformat:"-2" }}</b><span>unidades vendidas</span></div>
-    <div class="rp-kpi rojo"><b>{{ resumen.agotados }}</b><span>agotados</span></div>
-    <div class="rp-kpi ambar"><b>{{ resumen.pocas }}</b><span>quedan pocas</span></div>
-    {% if ver != "historial" %}
     <div class="rp-kpi azul"><b>{{ resumen.unidades_pedir }}</b><span>unidades a pedir</span></div>
     <div class="rp-kpi azul"><b>₡{{ resumen.total|crc:0 }}</b><span>costo del pedido</span></div>
-    {% endif %}
+    <div class="rp-kpi"><b>{{ grupos|length }}</b><span>proveedor{{ grupos|length|pluralize:"es" }}</span></div>
+  {% elif ver == "no_pedir" %}
+    <div class="rp-kpi"><b>{{ resumen.productos }}</b><span>productos que no se piden</span></div>
+  {% else %}
+    <div class="rp-kpi"><b>{{ resumen.productos }}</b><span>productos</span></div>
+    <div class="rp-kpi rojo"><b>{{ resumen.agotados }}</b><span>agotados</span></div>
+    <div class="rp-kpi ambar"><b>{{ resumen.pocas }}</b><span>quedan pocas</span></div>
+    <div class="rp-kpi"><b>{{ resumen.vendidas|floatformat:"-2" }}</b><span>unidades vendidas</span></div>
+  {% endif %}
   </div>
 
   {% if ver == "canasta" and grupos %}
@@ -194,7 +192,7 @@ tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
     <div class="cn-grupo">
       <b class="nom">{{ g.proveedor|default:"Sin proveedor" }}</b><br>
       {{ g.productos }} producto{{ g.productos|pluralize }} · {{ g.unidades }} unidad{{ g.unidades|pluralize:"es" }} · <b>₡{{ g.total|crc:0 }}</b>
-      {% if g.llega %}<br><small class="llega">Si se pide hoy, llega {{ g.llega|date:"l j/m" }}</small>{% endif %}
+      {% if g.llega %}<br><span class="llega">Si se pide hoy, llega el {{ g.llega|date:"l j/m" }}</span>{% endif %}
       <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn-sacar" data-pregunta="¿Ya se le pidió a {{ g.proveedor|default:'este proveedor' }}? Sus productos salen de la canasta.">
         {% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="volver" value="{{ volver }}">
         {% for pid in g.ids %}<input type="hidden" name="producto" value="{{ pid }}">{% endfor %}
@@ -205,96 +203,108 @@ tr.grupo td{background:#f5f5f7;font-weight:700;color:#0B3161;padding:8px 10px}
   </div>
   {% endif %}
 
-  <div class="rp-card">
-    <div class="rp-nota">
-      {% if ver == "canasta" %}
-      <b>Lo que van a pedir.</b> Cambiá la cantidad y tocá «Guardar», o ✕ para sacarlo. «Sugería» es lo que calcula Reponer.
-      Las columnas de venta son del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}.
-      {% if filas %}<form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn-vaciar cn-sacar" data-pregunta="¿Vaciar toda la canasta?">
+  {# ---------------- Qué trae esta pestaña ---------------- #}
+  <div class="rp-nota">
+    {% if ver == "dormido" %}
+      <b>Sin una sola venta del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}</b>{% if proveedor %} · {{ proveedor }}{% endif %}. Primero lo que más plata tiene parada.
+      Sirve para decidir qué poner en promoción, qué no volver a pedir o qué devolver.
+    {% elif ver == "canasta" %}
+      <b>Lo que van a pedir.</b> Cambiá la cantidad y tocá «Guardar», o ✕ para sacarlo.
+      {% if filas %}<br><form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn-vaciar cn-sacar" data-pregunta="¿Vaciar toda la canasta?">
         {% csrf_token %}<input type="hidden" name="accion" value="sacar"><input type="hidden" name="volver" value="{{ volver }}">
         <button>Vaciar toda la canasta</button></form>{% endif %}
-      {% else %}
-      <b>Vendido del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}</b>{% if proveedor %} · {{ proveedor }}{% endif %}.
-      «Pedir» es lo que falta para tener <b>{{ cubrir }} días</b> de venta después de que llegue el pedido{% if base_distinta %}, calculado con lo vendido del {{ base_desde|date:"d/m" }} al {{ base_hasta|date:"d/m" }} (con menos de una semana no alcanza para saber cuánto se vende){% endif %}.
-      Los días que estuvo agotado no cuentan. «Quedan pocas»: en o bajo el mínimo, o se acaba antes de que llegue lo que se pida hoy (si no se sabe cuándo entrega el proveedor, {{ pocos_dias }} días).
-      {% if ver == "agotados" %}<br>Todos los agotados, se hayan vendido o no en estas fechas. Decidan si se vuelve a pedir; cuando entra mercadería sale solo de la lista.{% endif %}
-      {% if ver == "historial" %}<br>Lo que se agotó y volvió a entrar entre esas fechas.{% endif %}
-      {% if ver != "historial" %}<br>🛒 Con «Agregar» va a la canasta con la cantidad de la casilla; el pedido se arma en la pestaña «Canasta».{% endif %}
-      {% endif %}
-    </div>
-    {% if filas %}
-    <div class="tabla-scroll">
-    <table class="{% if ver != 'agotados' %}sin-dec{% endif %}"{% if ver == "canasta" %} data-recargar{% endif %}>
-      <thead><tr>
-        <th>Producto</th><th class="c-prov">Proveedor</th>
-        <th class="n">Vendidas</th><th class="n">Quedan</th><th class="n c-alc">Alcanza</th>
-        {% if ver == "canasta" %}<th class="n">Sugería</th>{% elif ver != "historial" %}<th class="n">Pedir</th>{% endif %}
-        <th class="n c-costo">Costo</th><th class="c-est">Estado</th>
-        {% if ver != "historial" %}<th class="n">{% if ver == "canasta" %}Pedir{% else %}Canasta{% endif %}</th>{% endif %}
-      </tr></thead>
-      <tbody>
-      {% for f in filas %}
-        {% if ver == "canasta" %}{% ifchanged f.proveedor %}<tr class="grupo"><td colspan="9">{{ f.proveedor|default:"Sin proveedor (nunca se le ha comprado)" }}</td></tr>{% endifchanged %}{% endif %}
-        <tr{% if f.en_canasta and ver != "canasta" %} class="en-canasta"{% endif %}>
-          <td><div class="prod"><span class="c-foto">{% foto_producto f.producto 40 "clickable-product-img" %}</span>
-            <div>{{ f.producto.nombre }}<br>
-              <small>{% if f.codigo_proveedor %}<span class="cod">Cód. {{ f.codigo_proveedor }}</span>{% endif %}<span class="c-barras">{% if f.codigo_proveedor %} · {% endif %}{% if f.producto.codigo_barras %}Barras {{ f.producto.codigo_barras }}{% else %}SKU {{ f.producto.sku }}{% endif %}{% if f.producto.marca %} · {{ f.producto.marca }}{% endif %}</span></small>
-              {% if f.proveedor %}<small class="solo-movil">{{ f.proveedor }}</small>{% endif %}
-              {% if ver != "agotados" %}<span class="solo-movil"><span class="tag {{ f.estado }}">{{ f.estado_texto }}</span>{% if f.aviso.decision == "PEN" and not f.aviso.repuesto_en %} <a class="tag PEN" href="?{{ qs_sin_ver }}&ver=agotados">Por decidir →</a>{% endif %}</span>{% endif %}
-              {% if f.aviso %}<br><small>Se agotó el {{ f.aviso.fecha|date:"d/m/Y" }}{% if f.dias_agotado %} (hace {{ f.dias_agotado }} día{{ f.dias_agotado|pluralize }}){% endif %}{% if f.aviso.repuesto_en %} · volvió el {{ f.aviso.repuesto_en|date:"d/m/Y" }}{% endif %}{% if f.veces > 1 %} · {{ f.veces }} veces{% endif %}</small>{% endif %}
-              {% if f.caja %}<br><small>Se pide por caja de {{ f.caja.unidades_por_empaque }}{% if f.cajas %}: {{ f.cajas }} caja{{ f.cajas|pluralize }}{% endif %}</small>{% endif %}
-            </div></div></td>
-          <td class="c-prov">{% if f.proveedor_id %}<a href="?{{ qs_sin_prov }}&proveedor={{ f.proveedor|urlencode }}">{{ f.proveedor }}</a>{% else %}—{% endif %}{% if f.llega %}<br><small class="llega">Llega {{ f.llega|date:"D j/m" }}</small>{% endif %}{% if f.ultima_factura %}<br><small style="color:#6e6e73">Fact. {{ f.ultima_factura }}</small>{% endif %}</td>
-          <td class="n">{{ f.vendidas|floatformat:"-2" }}</td>
-          <td class="n">{{ f.quedan|floatformat:"-2" }}</td>
-          <td class="n c-alc">{% if f.alcanza is None %}—{% else %}{{ f.alcanza }} día{{ f.alcanza|pluralize }}{% endif %}</td>
-          {% if ver == "canasta" %}<td class="n">{% if f.sugerido %}{{ f.sugerido }}{% else %}—{% endif %}</td>
-          {% elif ver != "historial" %}<td class="n pedir">{% if f.pedir %}<b>{{ f.pedir }}</b>{% else %}—{% endif %}</td>{% endif %}
-          <td class="n c-costo">{% if f.costo %}₡{{ f.costo|crc:0 }}{% if f.pedir %}<br><small style="color:#6e6e73">₡{{ f.subtotal|crc:0 }}</small>{% endif %}{% else %}—{% endif %}</td>
-          <td class="c-est"><div class="estado">
-            <span class="tag {{ f.estado }}">{{ f.estado_texto }}</span>
-            {% if f.aviso %}
-              {% if ver == "agotados" and not f.aviso.repuesto_en %}
-              <form method="post" class="dec">
-                {% csrf_token %}<input type="hidden" name="aviso" value="{{ f.aviso.pk }}">
-                <select name="decision" aria-label="Decisión">
-                  {% for valor, etiqueta in decisiones %}<option value="{{ valor }}" {% if valor == f.aviso.decision %}selected{% endif %}>{{ etiqueta }}</option>{% endfor %}
-                </select>
-                <input name="nota" value="{{ f.aviso.nota }}" placeholder="Nota (opcional)" maxlength="200">
-                <button>Guardar</button>
-              </form>
-              {% elif f.aviso.decision == "PEN" and not f.aviso.repuesto_en %}
-                <a class="tag PEN" href="?{{ qs_sin_ver }}&ver=agotados">Por decidir →</a>
-              {% else %}
-                <span class="tag {{ f.aviso.decision }}">{{ f.aviso.get_decision_display }}</span>
-              {% endif %}
-              {% if f.aviso.nota and ver != "agotados" %}<span class="quien">{{ f.aviso.nota }}</span>{% endif %}
-              {% if f.aviso.decidido_por %}<span class="quien">{{ f.aviso.decidido_por.get_full_name|default:f.aviso.decidido_por.username }} · {{ f.aviso.decidido_en|date:"d/m/Y" }}</span>{% endif %}
-            {% endif %}
-          </div></td>
-          {% if ver != "historial" %}<td class="n">
-            <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn{% if f.en_canasta %} en{% endif %}">
-              {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
-              <input type="number" name="cantidad" min="1" step="1" inputmode="numeric" aria-label="Cantidad para pedir"
-                     value="{% if f.en_canasta %}{{ f.en_canasta }}{% elif f.pedir %}{{ f.pedir }}{% else %}1{% endif %}">
-              <button name="accion" value="poner" class="cn-poner">{% if ver == "canasta" %}Guardar{% elif f.en_canasta %}✓ En la canasta{% else %}🛒 Agregar{% endif %}</button>
-              <button name="accion" value="quitar" class="cn-quitar" title="Sacar de la canasta" aria-label="Sacar de la canasta"{% if not f.en_canasta %} hidden{% endif %}>✕</button>
-            </form>
-          </td>{% endif %}
-        </tr>
-      {% endfor %}
-      {% if ver != "historial" and resumen.total %}
-        <tr class="total"><td>Total del pedido</td><td class="c-prov"></td><td></td><td></td><td class="c-alc"></td>
-          <td class="n">{% if ver != "canasta" %}{{ resumen.unidades_pedir }}{% endif %}</td><td class="n c-costo">₡{{ resumen.total|crc:0 }}</td><td class="c-est"></td>
-          <td class="n">{% if ver == "canasta" %}{{ resumen.unidades_pedir }}{% endif %}</td></tr>
-      {% endif %}
-      </tbody>
-    </table>
-    </div>
+    {% elif ver == "no_pedir" %}
+      <b>Lo que decidieron no volver a pedir.</b> Ya no sale en «Para pedir». Si cambian de idea, «Volver a pedir» lo regresa.
     {% else %}
-      <div class="vacio">{% if ver == "canasta" %}La canasta está vacía. Agregá productos con «🛒 Agregar» desde «Para pedir» o cualquier otra pestaña.{% elif ver == "pedir" %}Con estas fechas no hay nada que pedir.{% elif ver == "vendido" %}No hubo ventas en esas fechas.{% elif ver == "agotados" %}No hay productos agotados.{% else %}Nada volvió a entrar en esas fechas.{% endif %}</div>
+      <b>Del {{ desde|date:"d/m/Y" }} al {{ hasta|date:"d/m/Y" }}</b>{% if proveedor %} · {{ proveedor }}{% endif %}. Primero lo agotado, después lo que se acaba antes.
+      Escribí cuántas pedir y tocá <b>Agregar</b>, o <b>No volver a pedir</b>.
+      <details><summary>Cómo se calcula</summary>
+        «Alcanza» = los días que dura lo que queda, al ritmo de venta de esas fechas (los días que estuvo agotado no cuentan{% if base_distinta %}; con menos de una semana se usa lo vendido del {{ base_desde|date:"d/m" }} al {{ base_hasta|date:"d/m" }}{% endif %}).
+        «Quedan pocas»: en o bajo el mínimo, o se acaba antes de que llegue lo que se pida hoy (si no se sabe cuándo entrega el proveedor, {{ pocos_dias }} días).
+      </details>
     {% endif %}
   </div>
+
+  {# ---------------- Los productos ---------------- #}
+  {% if filas %}
+  <div class="lista"{% if ver == "canasta" %} data-recargar{% endif %}>
+  {% for f in filas %}
+    {% if ver == "canasta" %}{% ifchanged f.proveedor %}<div class="grupo">{{ f.proveedor|default:"Sin proveedor" }}</div>{% endifchanged %}{% endif %}
+    <div class="it{% if f.en_canasta and ver == 'pedir' %} en-canasta{% endif %}">
+      <div class="it-foto">{% foto_producto f.producto 96 "clickable-product-img" %}</div>
+
+      <div class="it-info">
+        <div class="it-tags">
+          {% if ver == "no_pedir" %}<span class="tag NO">No volver a pedir</span>
+          {% elif ver == "dormido" %}<span class="tag hay">{% if f.ultima_venta %}Sin vender hace {{ f.dias_sin_vender }} día{{ f.dias_sin_vender|pluralize }}{% else %}Nunca se ha vendido{% endif %}</span>
+          {% else %}<span class="tag {{ f.estado }}">{{ f.estado_texto }}</span>{% if f.por_decidir and ver == "pedir" %}<span class="tag PEN" title="Se agotó y nadie ha decidido">Por decidir</span>{% endif %}{% endif %}
+        </div>
+        <div class="it-nombre">{% if ver == "dormido" %}<a href="{% url 'inventario:ajuste_producto' f.producto.pk %}">{{ f.producto.nombre }}</a>{% else %}{{ f.producto.nombre }}{% endif %}</div>
+        <div class="it-meta">{% if f.codigo_proveedor %}<span class="cod">Cód. {{ f.codigo_proveedor }}</span> · {% endif %}{% if f.producto.codigo_barras %}Barras {{ f.producto.codigo_barras }}{% else %}SKU {{ f.producto.sku }}{% endif %}{% if f.producto.marca %} · {{ f.producto.marca }}{% endif %}</div>
+        <div class="it-meta">
+          {% if f.proveedor %}{% if ver != "canasta" and f.proveedor_id %}<a href="?{{ qs_sin_prov }}&proveedor={{ f.proveedor|urlencode }}">{{ f.proveedor }}</a>{% else %}{{ f.proveedor }}{% endif %}{% else %}Sin proveedor{% endif %}
+          {% if f.llega and ver != "dormido" %} · <span class="llega">Llega {{ f.llega|date:"D j/m" }}</span>{% endif %}
+          {% if f.aviso and ver != "dormido" %} · Se agotó {% if f.dias_agotado %}hace {{ f.dias_agotado }} día{{ f.dias_agotado|pluralize }}{% else %}hoy{% endif %}{% if f.veces > 1 %} ({{ f.veces }} veces){% endif %}{% endif %}
+          {% if f.caja %} · Se pide por caja de {{ f.caja.unidades_por_empaque }}{% endif %}
+          {% if ver == "dormido" and f.ultima_compra %} · Última compra {{ f.ultima_compra|date:"d/m/Y" }}{% endif %}
+        </div>
+        {% if ver == "no_pedir" %}<div class="quien">{% if f.descartado.nota %}«{{ f.descartado.nota }}» · {% endif %}{% if f.descartado.decidido_por %}{{ f.descartado.decidido_por.get_full_name|default:f.descartado.decidido_por.username }} · {% endif %}{{ f.descartado.decidido_en|date:"d/m/Y" }}</div>{% endif %}
+      </div>
+
+      <div class="it-datos">
+        {% if ver == "dormido" %}
+          <div><b>{{ f.quedan|floatformat:"-2" }}</b><span>quedan</span></div>
+          <div><b>₡{{ f.costo|crc:0 }}</b><span>costo c/u</span></div>
+          <div><b class="rojo">₡{{ f.valor|crc:0 }}</b><span>parado</span></div>
+        {% else %}
+          <div><b class="{% if f.estado == 'agotado' %}rojo{% elif f.estado == 'pocas' %}ambar{% endif %}">{{ f.quedan|floatformat:"-2" }}</b><span>quedan</span></div>
+          <div><b>{{ f.vendidas|floatformat:"-2" }}</b><span>vendidas</span></div>
+          {% if ver == "canasta" %}
+          <div><b>₡{{ f.subtotal|crc:0 }}</b><span>₡{{ f.costo|crc:0 }} c/u</span></div>
+          {% else %}
+          <div><b>{% if f.alcanza is None %}—{% else %}{{ f.alcanza }} d{% endif %}</b><span>alcanza</span></div>
+          {% endif %}
+        {% endif %}
+      </div>
+
+      <div class="it-accion">
+        {% if ver == "no_pedir" %}
+          <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="np" data-quita-fila>
+            {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+            <button name="accion" value="volver_pedir" class="np-btn">↩ Volver a pedir</button>
+          </form>
+        {% elif ver != "dormido" %}
+          <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn{% if f.en_canasta %} en{% endif %}">
+            {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+            {# Sin cantidad sugerida (11/12/2026, Oscar): la decide quien pide. #}
+            <input type="number" name="cantidad" min="1" step="1" inputmode="numeric" required placeholder="Cant."
+                   aria-label="Cuántas pedir" value="{% if f.en_canasta %}{{ f.en_canasta }}{% endif %}">
+            <button name="accion" value="poner" class="cn-poner">{% if ver == "canasta" %}Guardar{% elif f.en_canasta %}✓ En la canasta{% else %}🛒 Agregar{% endif %}</button>
+            <button name="accion" value="quitar" class="cn-quitar" formnovalidate title="Sacar de la canasta" aria-label="Sacar de la canasta"{% if not f.en_canasta %} hidden{% endif %}>✕</button>
+          </form>
+          {% if ver == "pedir" %}
+          <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="np" data-quita-fila data-pregunta="¿No volver a pedir «{{ f.producto.nombre }}»? Sale de esta lista y queda en «No volver a pedir».">
+            {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+            <button name="accion" value="no_pedir" class="np-link">No volver a pedir</button>
+          </form>
+          {% endif %}
+        {% endif %}
+      </div>
+    </div>
+  {% endfor %}
+  {% if ver == "canasta" %}
+    <div class="pie"><span>Total del pedido</span><span><b>{{ resumen.unidades_pedir }}</b> unidades</span><span><b>₡{{ resumen.total|crc:0 }}</b></span></div>
+  {% elif ver == "dormido" %}
+    <div class="pie"><span>Total</span><span><b>{{ resumen.unidades|floatformat:"-2" }}</b> unidades</span><span><b>₡{{ resumen.valor|crc:0 }}</b> parados</span></div>
+  {% endif %}
+  </div>
+  {% else %}
+  <div class="lista"><div class="vacio">
+    {% if ver == "canasta" %}La canasta está vacía. Agregá productos desde «Para pedir».
+    {% elif ver == "dormido" %}Todo lo que tiene existencia se vendió al menos una vez en esas fechas.
+    {% elif ver == "no_pedir" %}No hay productos marcados «No volver a pedir».
+    {% else %}No hubo ventas en esas fechas y no hay nada agotado.{% endif %}
+  </div></div>
   {% endif %}
 </div>
 {% endblock %}

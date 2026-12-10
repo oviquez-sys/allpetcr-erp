@@ -14,13 +14,21 @@ por proveedor».
   su Excel trae una hoja por proveedor con «Pedir» = lo que pusieron.
 - Nada se borra solo: cuando ya se le pidió a un proveedor, se saca su parte
   con «Ya se pidió» (o se vacía toda).
+
+Decidir en la misma lista (11/12/2026, segunda parte). Oscar: «Para pedir»
+junta lo vendido y lo agotado, y ahí mismo se decide:
+- Agregar a la canasta un agotado que esperaba decisión = «Volver a pedir»
+  (el aviso del Inicio deja de pedirla).
+- «No volver a pedir» (`no_volver_a_pedir`): sale de «Para pedir» y de la
+  canasta, y queda en su propia pestaña; `volver_a_pedir` lo regresa.
 """
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from catalogo.models import Producto
 
-from .models import LineaCanasta
+from .models import Agotamiento, LineaCanasta, NoVolverAPedir
 
 MAXIMO = 100000
 
@@ -53,7 +61,51 @@ def poner(empresa, producto_id, cantidad, usuario=None) -> int:
         else:
             LineaCanasta.objects.update_or_create(
                 producto=producto, defaults={"cantidad": cantidad, "agregado_por": usuario})
+            # Ponerlo en la canasta ES decidir que se vuelve a pedir.
+            NoVolverAPedir.objects.filter(producto=producto).delete()
+            _decidir_aviso(producto, Agotamiento.Decision.PEDIR, usuario, solo_pendiente=True)
     return cantidad
+
+
+def _decidir_aviso(producto, decision, usuario, nota=None, solo_pendiente=False):
+    """Anota la decisión en el aviso de agotado abierto, si hay uno: es lo que
+    apaga (o no) la alarma del Inicio."""
+    qs = Agotamiento.objects.filter(producto=producto, repuesto_en__isnull=True)
+    if solo_pendiente:
+        qs = qs.filter(decision=Agotamiento.Decision.PENDIENTE)
+    cambios = {"decision": decision, "decidido_por": usuario, "decidido_en": timezone.now()}
+    if nota is not None:
+        cambios["nota"] = nota[:200]
+    qs.update(**cambios)
+
+
+def no_volver_a_pedir(empresa, producto_id, usuario=None, nota=""):
+    producto = Producto.objects.filter(pk=producto_id, empresa=empresa).first()
+    if producto is None:
+        raise ValidationError("No se encontró el producto.")
+    nota = (nota or "").strip()[:200]
+    with transaction.atomic():
+        NoVolverAPedir.objects.update_or_create(producto=producto,
+                                                defaults={"nota": nota, "decidido_por": usuario})
+        LineaCanasta.objects.filter(producto=producto).delete()
+        _decidir_aviso(producto, Agotamiento.Decision.NO_COMPRAR, usuario, nota=nota)
+    return producto
+
+
+def volver_a_pedir(empresa, producto_id, usuario=None):
+    producto = Producto.objects.filter(pk=producto_id, empresa=empresa).first()
+    if producto is None:
+        raise ValidationError("No se encontró el producto.")
+    with transaction.atomic():
+        NoVolverAPedir.objects.filter(producto=producto).delete()
+        _decidir_aviso(producto, Agotamiento.Decision.PEDIR, usuario, nota="")
+    return producto
+
+
+def descartados(empresa) -> dict:
+    """{producto_id: NoVolverAPedir} de los que no se vuelven a pedir."""
+    return {n.producto_id: n for n in NoVolverAPedir.objects.filter(producto__empresa=empresa)
+            .select_related("decidido_por")}
 
 
 def sacar(empresa, productos_ids=None) -> int:

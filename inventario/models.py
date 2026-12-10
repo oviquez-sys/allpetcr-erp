@@ -228,3 +228,31 @@ class LineaCanasta(models.Model):
 
     def __str__(self):
         return f"{self.cantidad} × {self.producto.sku}"
+
+
+class NoVolverAPedir(models.Model):
+    """Producto que el negocio decidió no volver a pedir (11/12/2026).
+
+    Pedido de Oscar: en «Para pedir» decidir ahí mismo qué no se compra más;
+    sale de esa lista y queda en la pestaña «No volver a pedir», de donde se
+    puede regresar. Antes la decisión vivía solo en el aviso de agotado
+    (`Agotamiento.decision`), así que solo se podía tomar con el producto en
+    cero; ahora vale para cualquiera. Si el producto tiene un aviso de
+    agotado abierto, se le anota la misma decisión para que el Inicio deje
+    de pedirla (`inventario/canasta.py`, `no_volver_a_pedir`).
+    """
+
+    producto = models.OneToOneField(Producto, on_delete=models.CASCADE, related_name="no_volver_a_pedir")
+    nota = models.CharField(max_length=200, blank=True)
+    decidido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    decidido_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "producto que no se vuelve a pedir"
+        verbose_name_plural = "no volver a pedir"
+        ordering = ["-decidido_en", "-id"]
+
+    def __str__(self):
+        return f"No volver a pedir: {self.producto.sku}"

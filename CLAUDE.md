@@ -911,6 +911,32 @@ Qué reponer (05/11) y Agotados (02/10), con criterios distintos de «pocas».
   canasta»), «Vaciar toda la canasta». Excel `pedido_canasta_<hoy>.xlsx`, misma
   hoja por proveedor, nota «El cálculo sugería N». Nada se borra solo.
   Pruebas: `test_reponer.CanastaDelPedido`.
+- **Una sola lista por prioridad (11/12/2026, segunda parte).** Oscar: «Ya
+  repuestos no me sirve; en Para pedir incluí todo lo vendido y los agotados en
+  la misma lista, por prioridad según lo que queda; ahí se decide no comprar
+  más, sale de la lista y va a una nueva "No volver a pedir"». Pestañas:
+  `VISTAS` = pedir · dormido · no_pedir · canasta («Todo lo vendido»,
+  «Agotados» y «Ya repuestos» se quitaron; `ver` viejo → pedir; `datos`
+  acepta todavía `ver="vendido"` solo para el chat, `vendido.filas`). «Para
+  pedir» = vendidas ∪ agotados abiertos − descartados, SIN filtrar por Pedir;
+  orden: agotados (más venta diaria arriba), luego `alcanza` ascendente, sin
+  ritmo al final. Modelo `inventario.NoVolverAPedir` (OneToOne, nota, quién,
+  cuándo; migraciones 0011 y 0012, que pasó los agotados abiertos con «No
+  comprar más»). Se decide por `inventario:reponer_canasta` (accion
+  `no_pedir` / `volver_pedir`): marca y saca de la canasta, y copia la
+  decisión al aviso de agotado abierto (apaga la alarma del Inicio). Poner en
+  la canasta un agotado «Por decidir» = «Volver a pedir». La pantalla
+  `reponer` ya no recibe POST (el select de decisiones se quitó).
+- **Diseño «estilo Apple» (11/12/2026, tercera parte).** Oscar: «reordená la
+  información, la foto más grande, sin la cantidad sugerida, super amigable».
+  La tabla de 9 columnas pasó a filas `.it` (grid: foto 96 px · etiquetas,
+  nombre, códigos y proveedor · tres números grandes —quedan, vendidas,
+  alcanza; en la canasta el subtotal— · decisión). Pestañas = control
+  segmentado `.seg`. La casilla de cantidad viene EN BLANCO (`required`,
+  placeholder «Cant.»; solo trae número si ya está en la canasta); se quitó la
+  columna «Pedir»/«Sugería», el filtro «Pedir para» y la nota «sugería» del
+  Excel de la canasta. El cálculo de «Pedir» sigue en `datos` y en el Excel de
+  «Para pedir». `canasta.js` busca la fila con `.closest('.it')`.
 - **No se vende** (pestaña `ver=dormido`, `reponer.dormidos`): con existencia
   y sin una venta en el rango, que ya estaban antes del rango (ni creados ni
   comprados dentro); valor = existencia × costo PROMEDIO (lo que costó lo que
