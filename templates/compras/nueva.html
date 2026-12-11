@@ -352,6 +352,11 @@ select:focus, .txt-in:focus{border-color:var(--brand2)}
         <input id="npPresentacion" placeholder="Ej. Talla M">
       </div>
     </div>
+    {% comment %} Colores (11/12/2026, catalogo/colores.py): opcional, separados por coma. {% endcomment %}
+    <div class="campo2">
+      <label>Colores disponibles (opcional)</label>
+      <input id="npColores" class="txt-in" placeholder="Ej. Rojo, Azul, Negro" maxlength="200">
+    </div>
     {% comment %} Cantidad en el mismo formulario (12/10/2026): antes el producto
        entraba con 1 unidad y la cantidad se cambiaba después, en la lista de la
        derecha, en una casilla de 52 px rotulada "cant.". Oscar no la encontró. {% endcomment %}
@@ -562,6 +567,7 @@ function abrirNuevoProducto(codigo){
   document.getElementById('npCategoriaNueva').value = '';
   document.getElementById('npCategoriaNueva').style.display = 'none';
   document.getElementById('npPresentacion').value = '';
+  document.getElementById('npColores').value = '';
   document.getElementById('npPrecio').value = '';
   document.getElementById('npCosto').value = '';
   document.getElementById('npGanancia').value = '';
@@ -647,6 +653,7 @@ async function guardarProductoNuevo(){
       body: JSON.stringify({
         nombre, precio_venta, categoria, categoria_padre,
         presentacion: document.getElementById('npPresentacion').value.trim(),
+        colores: document.getElementById('npColores').value.trim(),
         codigo_barras: document.getElementById('npCodigo').value.trim(),
         marca: document.getElementById('npMarca').value.trim(),
         foto_base64,

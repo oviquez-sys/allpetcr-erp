@@ -447,3 +447,74 @@ class Abono(models.Model):
 
     def __str__(self):
         return f"Abono ₡{self.monto} a {self.documento.factura.numero}"
+
+
+class _LineasProforma:
+    """Para que la plantilla de la factura (`f.lineas.all`) lea una proforma
+    igual que una venta."""
+
+    def __init__(self, filas):
+        self._filas = filas
+
+    def all(self):
+        return self._filas
+
+
+class Proforma(models.Model):
+    """Factura proforma (11/12/2026, pedido de Oscar): botón «Proforma» en la
+    caja, junto a Efectivo/Tarjeta/SINPE/Mixto. Es una cotización con el MISMO
+    formato que la factura digital (`templates/ventas/factura.html`), pero no
+    es una venta: no saca inventario, no mueve caja ni contabilidad, no da
+    números del sorteo ni quema cupones.
+
+    Los precios se calculan con `ventas.services.precio_linea`, la misma
+    función con que cobra la caja, así lo cotizado es lo que se cobraría hoy
+    (promociones, descuentos y sus topes incluidos). Se guarda una FOTO de
+    las líneas (`detalle`): si mañana cambia un precio, la proforma de hoy no
+    cambia. Reglas en `ventas/proformas.py`.
+    """
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.PROTECT, related_name="+")
+    sucursal = models.ForeignKey(Sucursal, on_delete=models.PROTECT, related_name="+")
+    numero = models.CharField(max_length=20, unique=True)
+    cliente = models.ForeignKey(Cliente, null=True, blank=True, on_delete=models.SET_NULL, related_name="proformas")
+    nombre_cliente = models.CharField("a nombre de", max_length=150, blank=True)
+    correo = models.EmailField(blank=True)
+    nota = models.CharField(max_length=300, blank=True)
+    detalle = models.JSONField(default=list, help_text="Foto de las líneas: nombre, cantidad, precio, descuento, total.")
+    subtotal = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    impuesto = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    descuento = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    valida_hasta = models.DateField()
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-id"]
+        verbose_name = "proforma"
+        verbose_name_plural = "proformas"
+
+    def __str__(self):
+        return f"{self.numero} · {self.nombre_cliente or 'Cliente'}"
+
+    # Lo que la plantilla de la factura espera de una venta.
+    @property
+    def lineas(self):
+        from decimal import Decimal
+        from types import SimpleNamespace
+        filas = []
+        for d in self.detalle:
+            filas.append(SimpleNamespace(
+                producto=SimpleNamespace(nombre=d["nombre"]), cantidad=Decimal(d["cantidad"]).normalize(),
+                precio_unitario=Decimal(d["precio"]), total=Decimal(d["total"]), es_regalia=d.get("regalia", False),
+                descuento_pct=Decimal(d.get("descuento_pct", "0")).normalize(),
+                descuento_negociado=Decimal(d.get("descuento", "0"))))
+        return _LineasProforma(filas)
+
+    @property
+    def descuento_sin_redondeo(self):
+        return self.descuento
+
+    redondeo = 0
+    numeros_del_sorteo = None

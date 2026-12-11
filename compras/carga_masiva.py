@@ -137,6 +137,9 @@ COLUMNAS = [
     ("publicar_web", "Publicar en web", "Opcional: Sí o No. «No» = se vende en caja y entra al inventario, "
                                         "pero no aparece en la página web. Vacío: un producto nuevo se publica "
                                         "(salvo los NexGard) y uno existente queda como está."),
+    # 11/12/2026 (catalogo/colores.py). Al final, como las anteriores.
+    ("colores", "Colores", "Opcional. Colores disponibles separados por coma, ej. «Rojo, Azul, Negro». "
+                           "En un producto existente solo se usa si no tenía."),
 ]
 MAX_FILAS = 1000
 
@@ -164,6 +167,12 @@ def _plano(texto) -> str:
 
 # Encabezados que la gente escribe de verdad → campo.
 _ALIAS = {_plano(etiqueta): clave for clave, etiqueta, _ in COLUMNAS}
+_ALIAS[_plano("Colores disponibles")] = "colores"
+
+
+def _colores(texto):
+    from catalogo.colores import normalizar
+    return normalizar(texto)
 _ALIAS.update({_plano(k): v for k, v in {
     "codigo": "codigo_barras", "código": "codigo_barras", "ean": "codigo_barras", "barras": "codigo_barras",
     "producto": "nombre", "descripcion": "nombre", "cant": "cantidad", "unidades": "cantidad",
@@ -198,6 +207,7 @@ class Fila:
     sku: str = ""
     descripcion: str = ""
     cabys: str = ""
+    colores: str = ""
     # «si» / «no» = lo que va a quedar; «» = un existente que no se toca.
     publicar_web: str = ""
     web_actual: str = ""      # cómo estaba el existente («si»/«no»)
@@ -556,7 +566,7 @@ def revisar(empresa, archivo, *, fotos=None, descuento=Decimal("0")) -> Revision
         f = Fila(numero=n, codigo_barras=celda("codigo_barras"), nombre=celda("nombre")[:200],
                  marca=celda("marca")[:80], presentacion=celda("presentacion")[:120],
                  sku=celda("sku")[:30], descripcion=descripcion_cruda(),
-                 cabys="".join(celda("cabys").split()))
+                 cabys="".join(celda("cabys").split()), colores=_colores(celda("colores")))
         if f.nombre.lower().startswith("ejemplo:"):
             continue   # la fila de ejemplo de la plantilla
         if f.cabys and not (f.cabys.isdigit() and len(f.cabys) == 13):
@@ -785,7 +795,7 @@ def aplicar(*, empresa, filas: list[dict], proveedor, sucursal, forma_pago, fact
             if f.cambia_precio:
                 precios.append((producto, Decimal(f.precio_venta)))
             campos = []
-            for campo in ("marca", "presentacion", "mascota", "descripcion", "cabys"):
+            for campo in ("marca", "presentacion", "mascota", "descripcion", "cabys", "colores"):
                 if getattr(f, campo) and not getattr(producto, campo):
                     setattr(producto, campo, getattr(f, campo))
                     campos.append(campo)
@@ -815,7 +825,7 @@ def aplicar(*, empresa, filas: list[dict], proveedor, sucursal, forma_pago, fact
                 empresa=empresa, sku=f.sku or _generar_sku(), nombre=f.nombre, codigo_barras=f.codigo_barras,
                 precio_venta=Decimal(f.precio_venta), marca=f.marca, presentacion=f.presentacion,
                 mascota=f.mascota, categoria_id=f.categoria_id, descripcion=f.descripcion, cabys=f.cabys,
-                publicar_web=f.publicar_web != "no",
+                colores=f.colores, publicar_web=f.publicar_web != "no",
             )
             # La revisión ya decidió (y avisó) si es medicamento: se respeta
             # lo que se mostró en la vista previa, incluido un «Sí» escrito.

@@ -951,6 +951,104 @@ def factura_enviar(request, factura_id):
     return responder()
 
 
+# ---------------------------------------------------------------------------
+# Factura proforma (11/12/2026, ventas/proformas.py)
+# ---------------------------------------------------------------------------
+
+@rol_requerido(CAJERO, GERENTE)
+@require_POST
+def proforma_crear(request):
+    """El botón «Proforma» de la caja: arma la proforma con el carrito (no
+    cobra nada ni lo vacía) y devuelve dónde verla."""
+    from . import proformas
+
+    sesion = sesion_abierta_de(request.user)
+    if sesion is None:
+        return JsonResponse({"ok": False, "error": "No tiene una caja abierta."}, status=400)
+    empresa = sesion.sucursal.empresa
+    try:
+        datos = json.loads(request.body)
+    except json.JSONDecodeError:
+        return JsonResponse({"ok": False, "error": "Datos inválidos."}, status=400)
+    cliente = None
+    if datos.get("cliente_id"):
+        cliente = Cliente.objects.filter(pk=datos.get("cliente_id"), empresa=empresa).first()
+    correo = (datos.get("correo") or "").strip()
+    if correo:
+        try:
+            validate_email(correo)
+        except ValidationError:
+            return JsonResponse({"ok": False, "error": "Ese correo no parece válido."}, status=400)
+    gerente = es_gerente(request.user)
+    try:
+        p = proformas.crear(
+            empresa=empresa, sucursal=sesion.sucursal, lineas=datos.get("lineas") or [], usuario=request.user,
+            cliente=cliente, nombre=datos.get("nombre") or "", correo=correo, nota=datos.get("nota") or "",
+            permitir_bajo_costo=gerente, permitir_descuento_alto=gerente, permitir_regalia_alta=gerente,
+        )
+    except ValidationError as e:
+        return JsonResponse({"ok": False, "error": " ".join(e.messages)}, status=400)
+    return JsonResponse({"ok": True, "numero": p.numero, "url": reverse("ventas:proforma", args=[p.pk])})
+
+
+def _contexto_proforma(p, **extra):
+    from .proformas import VALIDEZ_DIAS
+    return {"f": p, "es_proforma": True, "validez_dias": VALIDEZ_DIAS, **extra}
+
+
+@rol_requerido(CAJERO, GERENTE)
+def proforma(request, proforma_id):
+    """La proforma con el diseño de la factura digital: para imprimir,
+    guardar como PDF o mandar por correo."""
+    from .models import Proforma
+    p = documento_de_empresa(Proforma.objects.select_related("empresa", "sucursal", "cliente"),
+                             request, pk=proforma_id)
+    return render(request, "ventas/factura.html", _contexto_proforma(p))
+
+
+@rol_requerido(CAJERO, GERENTE)
+@require_POST
+def proforma_enviar(request, proforma_id):
+    """Igual que `factura_enviar`, con la proforma en PDF adjunto."""
+    from .models import Proforma
+    p = documento_de_empresa(Proforma.objects.select_related("empresa", "sucursal", "cliente"),
+                             request, pk=proforma_id)
+    destinatario = (request.POST.get("destinatario") or "").strip()
+
+    def responder(error="", status=200):
+        ctx = _contexto_proforma(p)
+        ctx.update({"enviado_error": error} if error else {"enviado_ok": True, "enviado_a": destinatario})
+        return render(request, "ventas/factura.html", ctx, status=status)
+
+    try:
+        validate_email(destinatario)
+    except ValidationError:
+        return responder("Ese correo no parece válido. Revíselo.", 400)
+    if not _correo_configurado():
+        logger.error("Proforma %s NO enviada: el servidor no tiene correo configurado.", p.numero)
+        return responder("El envío de correos no está configurado en el servidor. "
+                         "Mientras tanto, imprímala o guárdela como PDF desde «Imprimir».", 503)
+    html = render_to_string("ventas/factura.html", _contexto_proforma(p, es_email=True, logo_src=logo_data_uri()))
+    pdf = html_a_pdf(html)
+    correo = EmailMessage(subject=f"Proforma {p.numero} — {p.empresa.nombre}",
+                          body=(f"Hola{' ' + p.nombre_cliente.split()[0] if p.nombre_cliente else ''}, "
+                                f"adjuntamos la proforma {p.numero}, válida hasta el {p.valida_hasta:%d/%m/%Y}.\n\n"
+                                f"{p.empresa.nombre}") if pdf else html,
+                          to=[destinatario])
+    if pdf:
+        correo.attach(f"Proforma-{p.numero}.pdf", pdf, "application/pdf")
+    else:
+        correo.content_subtype = "html"
+    try:
+        correo.send(fail_silently=False)
+    except (smtplib.SMTPException, OSError) as e:
+        logger.exception("No se pudo enviar la proforma %s a %s", p.numero, destinatario)
+        return responder(f"No se pudo enviar el correo: {e}", 502)
+    if not p.correo:
+        type(p).objects.filter(pk=p.pk).update(correo=destinatario)
+    return responder()
+
+
 @rol_requerido(GERENTE)
 @require_POST
 def anular(request, factura_id):

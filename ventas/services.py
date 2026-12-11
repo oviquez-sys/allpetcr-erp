@@ -87,6 +87,133 @@ def _validar_pagos(pagos, total):
     return limpios
 
 
+def precio_linea(empresa, producto, cantidad, linea, *, promos, pct_cupon=Decimal("0"), cupon_obj=None,
+                 permitir_bajo_costo=False, permitir_descuento_alto=False, permitir_regalia_alta=False):
+    """Precio, descuento e IVA de UNA línea, con sus frenos (piso de costo,
+    tope del cajero, regalía). Es el cálculo de `registrar_venta`, sacado a
+    una función propia el 11/12/2026 para que la PROFORMA (ventas/proformas.py)
+    cotice exactamente lo que la caja cobraría, sin copiar las reglas. No toca
+    la base: devuelve un dict con lo calculado.
+    `promos` = `catalogo.promociones.vigentes(...)` de los productos de la venta."""
+    from catalogo.costos import costo_para_decidir
+    from catalogo.promociones import oferta_de
+    from manada.exclusiones import cupon_aplica
+
+    motivo_regalia, promo_linea, gana_cupon, pct_cupon_l = "", None, False, Decimal("0")
+    es_regalia = bool(linea.get("es_regalia", False))
+
+    if es_regalia:
+        # Regalía: se entrega gratis. No genera ingreso ni descuento; el
+        # stock sale y su costo se registra como gasto de promoción.
+        precio = Decimal("0")
+        desc_l = Decimal("0")
+        desc_pct = Decimal("0")
+        total_linea = Decimal("0")
+        sub_l = imp_l = Decimal("0")
+        tipo_kardex = "REG"
+        # Motivo obligatorio (SEC-006): sin esto, una regalía no deja
+        # ningún rastro de por qué se entregó gratis (LineaVenta no está
+        # auditada; el motivo es lo único que queda en el kardex).
+        motivo_regalia = (linea.get("motivo") or "").strip()
+        if not motivo_regalia:
+            raise ValidationError(f"{producto.nombre}: toda regalía requiere un motivo.")
+        # Techo de valor regalado sin autorización (SEC-006): a diferencia
+        # del descuento, una regalía no tiene piso de costo propio — sin
+        # este freno un cajero podía sacar mercadería de cualquier valor
+        # sin cobrar nada y sin que nadie más lo autorizara.
+        valor_regalado = (producto.precio_venta * cantidad).quantize(Decimal("0.01"))
+        if not permitir_regalia_alta and valor_regalado > REGALIA_MAXIMA_SIN_AUTORIZACION:
+            raise ValidationError(
+                f"{producto.nombre}: una regalía de ₡{valor_regalado:.2f} supera el tope de "
+                f"₡{REGALIA_MAXIMA_SIN_AUTORIZACION} que un cajero puede dar sin autorización. "
+                "Pedile a un gerente que registre la venta."
+            )
+    else:
+        precio = producto.precio_venta
+        bruto_linea = (precio * cantidad).quantize(Decimal("0.01"))
+        desc_pct = Decimal(str(linea.get("descuento_pct", 0) or 0))
+        if desc_pct < 0 or desc_pct > 100:
+            raise ValidationError(f"Porcentaje de descuento inválido para {producto.nombre} (0-100).")
+        # Precio final por unidad (13/10/2026, pedido de Oscar): "lo vendo
+        # en ₡2.000" en vez de adivinar qué % da ₡2.000. El porcentaje sale
+        # de ahí con decimales (14,89 %) para que el total cierre EXACTO en
+        # lo que se le dijo al cliente; el cajero nunca lo teclea. Pasa por
+        # las mismas reglas de abajo: tope del cajero y piso de costo.
+        precio_final = linea.get("precio_final")
+        desc_l = None
+        if precio_final not in (None, ""):
+            precio_final = Decimal(str(precio_final)).quantize(Decimal("0.01"))
+            if precio_final < 0 or precio_final > precio:
+                raise ValidationError(
+                    f"{producto.nombre}: el precio final debe estar entre ₡0 y su precio de ₡{precio:,.0f}."
+                )
+            desc_l = bruto_linea - (precio_final * cantidad).quantize(Decimal("0.01"))
+            desc_pct = (desc_l * 100 / bruto_linea).quantize(Decimal("0.01")) if bruto_linea else Decimal("0")
+        # El cupón de bienvenida no rebaja el alimento (05/11/2026,
+        # manada/exclusiones.py): en esa línea es como si no hubiera cupón.
+        pct_cupon_l = pct_cupon if (cupon_obj is None or cupon_aplica(cupon_obj, producto)) else Decimal("0")
+        gana_cupon = pct_cupon_l > desc_pct
+        if gana_cupon:
+            # El cupón da más que lo negociado: gana el cupón (no se suman).
+            desc_pct, desc_l = pct_cupon_l, None
+        if desc_l is None:
+            # A colón entero (13/10/2026): 13 % de ₡2.350 son ₡305,50 y el
+            # total quedaba en ₡2.044,50 — nadie cobra ni da vuelto en
+            # céntimos. Se redondea el descuento, no el precio.
+            desc_l = (bruto_linea * desc_pct / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        # Promoción (04/11/2026): si da más que lo negociado o el cupón,
+        # gana la promoción (no se suman; empate = promoción, así la línea
+        # queda atribuida a ella). Su descuento es exacto: precio de
+        # oferta por cantidad, el mismo que muestran la web y el POS.
+        promo_linea = None
+        oferta = oferta_de(producto, promos[producto.pk]) if producto.pk in promos else None
+        if oferta is not None:
+            desc_promo = bruto_linea - (oferta["precio"] * cantidad).quantize(Decimal("0.01"))
+            if desc_promo >= desc_l:
+                desc_l, promo_linea, gana_cupon = desc_promo, oferta["item"], False
+                desc_pct = (desc_l * 100 / bruto_linea).quantize(Decimal("0.01")) if bruto_linea else Decimal("0")
+        total_linea = bruto_linea - desc_l
+        sub_l, imp_l = _desglose_fiscal(empresa, producto, total_linea)
+        # Bloqueo de venta bajo costo: lo que le queda al negocio por
+        # unidad (ya con el descuento y SIN el IVA, que es de Hacienda)
+        # no puede quedar por debajo del costo promedio. Antes se
+        # comparaba el precio con IVA: en régimen tradicional dejaba pasar
+        # ventas que perdían plata (20/09/2026).
+        # Una promoción que un gerente marcó "vender bajo costo" ya está
+        # autorizada; cualquier otra sigue frenada por el piso de costo.
+        # Con un descuento de caja (o cupón) el piso es el costo de
+        # reposición si es mayor (25/11/2026). Sin descuento, o con una
+        # promoción que ya decidió el gerente, sigue el costo promedio:
+        # el precio de lista y la promo no se frenan por esto.
+        costo_piso = producto.costo_promedio
+        if desc_l > 0 and promo_linea is None:
+            costo_piso = costo_para_decidir(producto)
+        if (not permitir_bajo_costo and costo_piso > 0
+                and not (promo_linea is not None and promo_linea.permitir_bajo_costo)):
+            precio_efectivo = sub_l / cantidad
+            if precio_efectivo < costo_piso:
+                por_cupon = " (por el cupón)" if pct_cupon_l and desc_pct == pct_cupon_l else ""
+                raise ValidationError(
+                    f"{producto.nombre}: el precio con descuento{por_cupon}, sin IVA (₡{precio_efectivo:.2f}), "
+                    f"queda por debajo de lo que cuesta reponerlo (₡{costo_piso:.2f}). "
+                    "Un gerente debe autorizar la venta bajo costo."
+                )
+        # Techo de descuento sin autorización (SEC-001): independiente del
+        # piso de costo — un producto con margen amplio puede aceptar un
+        # descuento grande sin bajar del costo, y aun así representar una
+        # fuga de margen que un cajero no debería poder decidir solo.
+        if (not permitir_descuento_alto and desc_pct > DESCUENTO_MAXIMO_SIN_AUTORIZACION
+                and desc_pct > pct_cupon_l and promo_linea is None):
+            raise ValidationError(
+                f"{producto.nombre}: un descuento de {desc_pct}% supera el "
+                f"{DESCUENTO_MAXIMO_SIN_AUTORIZACION}% que un cajero puede aplicar sin "
+                "autorización. Pedile a un gerente que registre la venta."
+            )
+        tipo_kardex = "VEN"
+    return {"es_regalia": es_regalia, "precio": precio, "desc_l": desc_l, "desc_pct": desc_pct,
+            "total_linea": total_linea, "sub_l": sub_l, "imp_l": imp_l, "tipo_kardex": tipo_kardex,
+            "motivo_regalia": motivo_regalia, "promo_linea": promo_linea, "gana_cupon": gana_cupon}
+
 @transaction.atomic
 def registrar_venta(*, sesion_caja, lineas, medio_pago, usuario, cliente=None,
                     permitir_bajo_costo=False, permitir_descuento_alto=False,
@@ -212,13 +339,10 @@ def registrar_venta(*, sesion_caja, lineas, medio_pago, usuario, cliente=None,
     lineas = sorted(lineas, key=lambda l: l["producto_id"])
     # Promociones vigentes de los productos de esta venta (04/11/2026): la
     # caja las aplica sola, el cajero no tiene que acordarse de nada.
-    from catalogo.promociones import oferta_de, vigentes as promos_vigentes
-    from manada.exclusiones import cupon_aplica
+    # El precio de cada línea (promoción, cupón, descuento, piso de costo y
+    # tope del cajero) lo calcula `precio_linea`, más arriba.
+    from catalogo.promociones import vigentes as promos_vigentes
     promos = promos_vigentes(empresa, productos=[l["producto_id"] for l in lineas])
-    # Costo de reposición (25/11/2026, catalogo/costos.py): el piso de un
-    # descuento puesto en caja no puede salir del costo rebajado por un regalo
-    # del proveedor. Se consulta solo para las líneas con descuento.
-    from catalogo.costos import costo_para_decidir
 
     subtotal = impuesto = total = descuento_total = Decimal("0")
     creadas = []
@@ -228,117 +352,14 @@ def registrar_venta(*, sesion_caja, lineas, medio_pago, usuario, cliente=None,
         cantidad = Decimal(str(linea["cantidad"]))
         if cantidad <= 0:
             raise ValidationError(f"Cantidad inválida para {producto.nombre}.")
-        es_regalia = bool(linea.get("es_regalia", False))
-
-        if es_regalia:
-            # Regalía: se entrega gratis. No genera ingreso ni descuento; el
-            # stock sale y su costo se registra como gasto de promoción.
-            precio = Decimal("0")
-            desc_l = Decimal("0")
-            desc_pct = Decimal("0")
-            total_linea = Decimal("0")
-            sub_l = imp_l = Decimal("0")
-            tipo_kardex = "REG"
-            # Motivo obligatorio (SEC-006): sin esto, una regalía no deja
-            # ningún rastro de por qué se entregó gratis (LineaVenta no está
-            # auditada; el motivo es lo único que queda en el kardex).
-            motivo_regalia = (linea.get("motivo") or "").strip()
-            if not motivo_regalia:
-                raise ValidationError(f"{producto.nombre}: toda regalía requiere un motivo.")
-            # Techo de valor regalado sin autorización (SEC-006): a diferencia
-            # del descuento, una regalía no tiene piso de costo propio — sin
-            # este freno un cajero podía sacar mercadería de cualquier valor
-            # sin cobrar nada y sin que nadie más lo autorizara.
-            valor_regalado = (producto.precio_venta * cantidad).quantize(Decimal("0.01"))
-            if not permitir_regalia_alta and valor_regalado > REGALIA_MAXIMA_SIN_AUTORIZACION:
-                raise ValidationError(
-                    f"{producto.nombre}: una regalía de ₡{valor_regalado:.2f} supera el tope de "
-                    f"₡{REGALIA_MAXIMA_SIN_AUTORIZACION} que un cajero puede dar sin autorización. "
-                    "Pedile a un gerente que registre la venta."
-                )
-        else:
-            precio = producto.precio_venta
-            bruto_linea = (precio * cantidad).quantize(Decimal("0.01"))
-            desc_pct = Decimal(str(linea.get("descuento_pct", 0) or 0))
-            if desc_pct < 0 or desc_pct > 100:
-                raise ValidationError(f"Porcentaje de descuento inválido para {producto.nombre} (0-100).")
-            # Precio final por unidad (13/10/2026, pedido de Oscar): "lo vendo
-            # en ₡2.000" en vez de adivinar qué % da ₡2.000. El porcentaje sale
-            # de ahí con decimales (14,89 %) para que el total cierre EXACTO en
-            # lo que se le dijo al cliente; el cajero nunca lo teclea. Pasa por
-            # las mismas reglas de abajo: tope del cajero y piso de costo.
-            precio_final = linea.get("precio_final")
-            desc_l = None
-            if precio_final not in (None, ""):
-                precio_final = Decimal(str(precio_final)).quantize(Decimal("0.01"))
-                if precio_final < 0 or precio_final > precio:
-                    raise ValidationError(
-                        f"{producto.nombre}: el precio final debe estar entre ₡0 y su precio de ₡{precio:,.0f}."
-                    )
-                desc_l = bruto_linea - (precio_final * cantidad).quantize(Decimal("0.01"))
-                desc_pct = (desc_l * 100 / bruto_linea).quantize(Decimal("0.01")) if bruto_linea else Decimal("0")
-            # El cupón de bienvenida no rebaja el alimento (05/11/2026,
-            # manada/exclusiones.py): en esa línea es como si no hubiera cupón.
-            pct_cupon_l = pct_cupon if (cupon_obj is None or cupon_aplica(cupon_obj, producto)) else Decimal("0")
-            gana_cupon = pct_cupon_l > desc_pct
-            if gana_cupon:
-                # El cupón da más que lo negociado: gana el cupón (no se suman).
-                desc_pct, desc_l = pct_cupon_l, None
-            if desc_l is None:
-                # A colón entero (13/10/2026): 13 % de ₡2.350 son ₡305,50 y el
-                # total quedaba en ₡2.044,50 — nadie cobra ni da vuelto en
-                # céntimos. Se redondea el descuento, no el precio.
-                desc_l = (bruto_linea * desc_pct / 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
-            # Promoción (04/11/2026): si da más que lo negociado o el cupón,
-            # gana la promoción (no se suman; empate = promoción, así la línea
-            # queda atribuida a ella). Su descuento es exacto: precio de
-            # oferta por cantidad, el mismo que muestran la web y el POS.
-            promo_linea = None
-            oferta = oferta_de(producto, promos[producto.pk]) if producto.pk in promos else None
-            if oferta is not None:
-                desc_promo = bruto_linea - (oferta["precio"] * cantidad).quantize(Decimal("0.01"))
-                if desc_promo >= desc_l:
-                    desc_l, promo_linea, gana_cupon = desc_promo, oferta["item"], False
-                    desc_pct = (desc_l * 100 / bruto_linea).quantize(Decimal("0.01")) if bruto_linea else Decimal("0")
-            total_linea = bruto_linea - desc_l
-            sub_l, imp_l = _desglose_fiscal(empresa, producto, total_linea)
-            # Bloqueo de venta bajo costo: lo que le queda al negocio por
-            # unidad (ya con el descuento y SIN el IVA, que es de Hacienda)
-            # no puede quedar por debajo del costo promedio. Antes se
-            # comparaba el precio con IVA: en régimen tradicional dejaba pasar
-            # ventas que perdían plata (20/09/2026).
-            # Una promoción que un gerente marcó "vender bajo costo" ya está
-            # autorizada; cualquier otra sigue frenada por el piso de costo.
-            # Con un descuento de caja (o cupón) el piso es el costo de
-            # reposición si es mayor (25/11/2026). Sin descuento, o con una
-            # promoción que ya decidió el gerente, sigue el costo promedio:
-            # el precio de lista y la promo no se frenan por esto.
-            costo_piso = producto.costo_promedio
-            if desc_l > 0 and promo_linea is None:
-                costo_piso = costo_para_decidir(producto)
-            if (not permitir_bajo_costo and costo_piso > 0
-                    and not (promo_linea is not None and promo_linea.permitir_bajo_costo)):
-                precio_efectivo = sub_l / cantidad
-                if precio_efectivo < costo_piso:
-                    por_cupon = " (por el cupón)" if pct_cupon_l and desc_pct == pct_cupon_l else ""
-                    raise ValidationError(
-                        f"{producto.nombre}: el precio con descuento{por_cupon}, sin IVA (₡{precio_efectivo:.2f}), "
-                        f"queda por debajo de lo que cuesta reponerlo (₡{costo_piso:.2f}). "
-                        "Un gerente debe autorizar la venta bajo costo."
-                    )
-            # Techo de descuento sin autorización (SEC-001): independiente del
-            # piso de costo — un producto con margen amplio puede aceptar un
-            # descuento grande sin bajar del costo, y aun así representar una
-            # fuga de margen que un cajero no debería poder decidir solo.
-            if (not permitir_descuento_alto and desc_pct > DESCUENTO_MAXIMO_SIN_AUTORIZACION
-                    and desc_pct > pct_cupon_l and promo_linea is None):
-                raise ValidationError(
-                    f"{producto.nombre}: un descuento de {desc_pct}% supera el "
-                    f"{DESCUENTO_MAXIMO_SIN_AUTORIZACION}% que un cajero puede aplicar sin "
-                    "autorización. Pedile a un gerente que registre la venta."
-                )
-            tipo_kardex = "VEN"
-            cupon_aplicado = cupon_aplicado or gana_cupon
+        r = precio_linea(empresa, producto, cantidad, linea, promos=promos, pct_cupon=pct_cupon,
+                         cupon_obj=cupon_obj, permitir_bajo_costo=permitir_bajo_costo,
+                         permitir_descuento_alto=permitir_descuento_alto,
+                         permitir_regalia_alta=permitir_regalia_alta)
+        es_regalia, precio, desc_l, desc_pct = r["es_regalia"], r["precio"], r["desc_l"], r["desc_pct"]
+        total_linea, sub_l, imp_l, tipo_kardex = r["total_linea"], r["sub_l"], r["imp_l"], r["tipo_kardex"]
+        motivo_regalia, promo_linea = r["motivo_regalia"], r["promo_linea"]
+        cupon_aplicado = cupon_aplicado or r["gana_cupon"]
 
         # Kardex primero: si no hay stock, ValidationError revienta TODA la venta.
         registrar_movimiento(

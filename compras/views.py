@@ -361,6 +361,7 @@ def producto_nuevo(request):
             codigo_barras=codigo, presentacion=(datos.get("presentacion") or "").strip(),
             precio_venta=precio_venta,
             marca=(datos.get("marca") or "").strip()[:80],
+            colores=str(datos.get("colores") or "")[:400],   # Producto.save lo deja «Rojo, Azul»
         )
 
         # Procesar foto si la hay (base64: "data:image/png;base64,...")

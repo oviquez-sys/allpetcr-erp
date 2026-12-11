@@ -170,6 +170,7 @@ body{background-color:#f5f5f7 !important}
           <div class="ap-f"><label for="{{ f.categoria.id_for_label }}">{{ f.categoria.label }}</label>{{ f.categoria }}{% for e in f.categoria.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
           <div class="ap-f"><label for="{{ f.presentacion.id_for_label }}">{{ f.presentacion.label }}</label>{{ f.presentacion }}{% for e in f.presentacion.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
         </div>
+        <div class="ap-f"><label for="{{ f.colores.id_for_label }}">{{ f.colores.label }} <span style="font-weight:400;color:#86868b">(separados por coma; la web los mostrará como botones)</span></label>{{ f.colores }}{% for e in f.colores.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
         <div class="ap-3">
           <div class="ap-f"><label for="{{ f.peso_valor.id_for_label }}">{{ f.peso_valor.label }}</label>{{ f.peso_valor }}{% for e in f.peso_valor.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>
           <div class="ap-f"><label for="{{ f.peso_unidad.id_for_label }}">{{ f.peso_unidad.label }}</label>{{ f.peso_unidad }}{% for e in f.peso_unidad.errors %}<div class="err">{{ e }}</div>{% endfor %}</div>

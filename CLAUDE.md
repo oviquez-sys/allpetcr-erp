@@ -995,6 +995,42 @@ días tenemos diferencias al cierre». Docstring de `ventas/envios.py` = reglas.
   IVA y el TOTAL grande de último = venta + envío (se quitó «TOTAL PAGADO»;
   en pantalla igual). Sin envío, el tiquete no cambia. Pruebas: `ventas/test_envios.py`.
 
+## Factura proforma desde la caja (11/12/2026)
+
+Pedido de Oscar: botón «Proforma» junto a Efectivo/Tarjeta/SINPE/Mixto, «una
+factura proforma con el mismo formato de la factura digital». Docstring de
+`ventas/proformas.py` = reglas.
+- Es una cotización: no saca inventario, no toca caja ni contabilidad, no da
+  números del sorteo ni usa cupón; el carrito NO se vacía. Se cotiza aunque no
+  haya existencia. Vale `VALIDEZ_DIAS` = 8 días. Número `PRO-00000001`
+  (`Consecutivo` tipo PRO).
+- Precios: `ventas.services.precio_linea`, sacada de `registrar_venta` ese día
+  (misma función para cobrar y cotizar: promoción, % o precio final, regalía,
+  piso de costo y tope del cajero; gerente con los mismos permisos). Prueba de
+  equivalencia: `test_proforma.test_cotiza_lo_mismo_que_cobraria_la_caja`.
+- `ventas.Proforma` (migración ventas 0016): foto de las líneas en `detalle`
+  (JSON), totales, `nombre_cliente`, `correo`, `nota`, `valida_hasta`. Tiene
+  `lineas.all()` y `descuento_sin_redondeo` para que `ventas/factura.html` la
+  dibuje con `es_proforma=True` («Factura proforma», «Válida hasta», bloque
+  «Condiciones», sin método de pago, leyenda «cotización sin valor fiscal»).
+- POS: botón `.proforma` (F6) → `dlgProforma` (a nombre de, correo, nota) →
+  POST `ventas:proforma_crear` → abre `ventas:proforma` en otra pestaña (la
+  pestaña se abre en el clic para que no la bloqueen). Correo:
+  `ventas:proforma_enviar` (PDF adjunto si hay Chromium; sin servicio de
+  correo responde 503 y sugiere imprimir/guardar PDF). Cajero y gerente.
+- Pruebas: `ventas/test_proforma.py`.
+
+## Colores disponibles de un producto (11/12/2026)
+
+`Producto.colores` (texto, opcional; migración catalogo 0019) y
+`Producto.lista_colores`. Reglas en `catalogo/colores.py`: se guarda
+normalizado «Rojo, Azul, Negro» (`Producto.save`), sin repetidos. Se llena en
+Recibir mercadería (producto nuevo, `npColores`), en la carga desde Excel/.zip
+(columna «Colores»; en un existente solo si no tenía), en Ajustes de
+inventario y en el admin. API: `colores` (lista, vacía si no tiene) en lista y
+detalle del catálogo. No hay existencia por color (cada color con existencia
+propia = otro producto). Pruebas: `catalogo/test_colores.py`.
+
 ## Cambios y devoluciones desde la caja (24/11/2026)
 
 Caso real: pechera XL comprada por SINPE, cambiada por una XXL pagando la

@@ -356,6 +356,9 @@ dialog.dlg.ancho{max-width:640px}
 .busca-fila #buscar{flex:1}
 #btnCamara{display:none;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:#fff;font-size:22px;cursor:pointer}
 .pagos.cuatro{grid-template-columns:1fr 1fr 1fr 1fr}
+.pagos.cinco{grid-template-columns:repeat(5,1fr)}
+.pagos button.proforma{background:#fff;color:#0B3161;box-shadow:inset 0 0 0 1.5px #0B3161}
+.pagos button.proforma svg{stroke:#0B3161}
 
 @media(max-width:900px){
   body{height:auto;min-height:100vh;overflow:visible}
@@ -373,7 +376,7 @@ dialog.dlg.ancho{max-width:640px}
   #grid{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
   .pcard .n{font-size:13.5px}
   .pcard .p{font-size:17px}
-  .pagos,.pagos.cuatro{grid-template-columns:1fr 1fr}
+  .pagos,.pagos.cuatro,.pagos.cinco{grid-template-columns:1fr 1fr}
   .pagos button .tecla{display:none}   /* en el celular no hay teclas F */
 }
 /* Pantallas bajas (laptop 1366×768 con el navegador): el pie de cobro más
@@ -400,7 +403,7 @@ dialog.dlg.ancho{max-width:640px}
   .pagos button .tecla{display:none}
 }
 @media(max-width:420px){
-  .pagos,.pagos.cuatro{grid-template-columns:1fr 1fr}
+  .pagos,.pagos.cuatro,.pagos.cinco{grid-template-columns:1fr 1fr}
 }
 </style>
 <link rel="stylesheet" href="{% static 'css/fotos.css' %}">
@@ -456,7 +459,7 @@ dialog.dlg.ancho{max-width:640px}
       </div>
       <div class="pie-der">
         <div id="totales"></div>
-        <div class="pagos cuatro">
+        <div class="pagos cinco">
           <button onclick="pedirEfectivo()">
             <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.5"/><path d="M6 9.5h.01M18 14.5h.01"/></svg>
             <span>Efectivo</span><span class="tecla">F1</span></button>
@@ -469,6 +472,11 @@ dialog.dlg.ancho{max-width:640px}
           <button onclick="pedirMixto()">
             <svg viewBox="0 0 24 24"><path d="M4 7h11M4 12h16M4 17h8"/><circle cx="18" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg>
             <span>Mixto</span><span class="tecla">F4</span></button>
+          {% comment %} Proforma (11/12/2026, ventas/proformas.py): cotización con el formato de la
+             factura digital. No cobra ni vacía la venta. {% endcomment %}
+          <button type="button" class="proforma" onclick="pedirProforma()" title="Factura proforma: cotización, no cobra">
+            <svg viewBox="0 0 24 24"><path d="M6 3h9l3 3v15H6z"/><path d="M15 3v3h3M9 11h6M9 15h6M9 19h3"/></svg>
+            <span>Proforma</span><span class="tecla">F6</span></button>
         </div>
         <button type="button" class="btn-cambio" id="btnCambioOk" style="display:none" onclick="cobrar('CAM')"></button>
         <button class="btn-cred" id="btnCredito" onclick="cobrar('CRE')">
@@ -566,6 +574,21 @@ dialog.dlg.ancho{max-width:640px}
     <div class="origen" data-origen="man">{% for v, e in como_nos_conocio %}<button type="button" data-v="{{ v }}">{{ e }}</button>{% endfor %}</div>
     <div class="err" id="manErr"></div>
     <div class="acc"><button type="button" data-cerrar>Cancelar</button><button class="pri" id="manOk">{% if campana.bienvenida %}Unir y aplicar regalo{% else %}Unir{% endif %}</button></div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlgProforma" aria-labelledby="tProforma">
+  <form method="dialog" id="frmProforma">
+    <h2 id="tProforma">Factura proforma</h2>
+    <div class="sub">Una cotización con el formato de la factura, con los precios de hoy. No cobra, no saca inventario y la venta queda como está.</div>
+    <label for="proNombre">A nombre de</label>
+    <input id="proNombre" autocomplete="off" placeholder="Nombre o empresa" maxlength="150">
+    <label for="proCorreo">Correo (opcional)</label>
+    <input id="proCorreo" type="email" autocomplete="off" placeholder="para mandársela después" maxlength="254">
+    <label for="proNota">Nota (opcional)</label>
+    <input id="proNota" autocomplete="off" placeholder="Ej.: entrega a domicilio en Heredia" maxlength="300">
+    <div class="err" id="proErr"></div>
+    <div class="acc"><button type="button" data-cerrar>Cancelar</button><button class="pri" id="proOk">Crear proforma</button></div>
   </form>
 </dialog>
 
@@ -1534,6 +1557,47 @@ async function aplicarCupon(dato, alError){
   }
 }
 
+// --- Factura proforma (11/12/2026, ventas/proformas.py) ----------------------
+// Cotiza el carrito con los precios de la caja y abre la proforma en otra
+// pestaña para imprimirla, guardarla como PDF o mandarla por correo. No cobra.
+function pedirProforma(){
+  if (devuelve){ msg("Terminá o quitá el cambio/devolución antes de hacer una proforma.", true); return; }
+  if (!lineasCarrito().length){ msg("Todavía no agregaste productos.", true); return; }
+  const sel = document.getElementById('cliente');
+  const op = sel.value ? sel.options[sel.selectedIndex] : null;
+  document.getElementById('proNombre').value = op ? op.textContent.split(' — ')[0] : (pedidoWeb ? (pedidoWeb.nombre || '') : '');
+  document.getElementById('proCorreo').value = '';
+  document.getElementById('proNota').value = '';
+  document.getElementById('proErr').textContent = '';
+  document.getElementById('dlgProforma').showModal();
+  document.getElementById('proNombre').focus();
+}
+document.getElementById('frmProforma').addEventListener('submit', async e => {
+  e.preventDefault();
+  const err = document.getElementById('proErr'), ok = document.getElementById('proOk');
+  // La pestaña se abre YA (en el clic) para que el navegador no la bloquee;
+  // cuando el servidor responde, se le pone la dirección.
+  const ventana = window.open('', '_blank');
+  ok.disabled = true; err.textContent = 'Creando…';
+  try {
+    const r = await fetch("{% url 'ventas:proforma_crear' %}", {method:'POST',
+      headers:{'Content-Type':'application/json','X-CSRFToken':'{{ csrf_token }}'},
+      body: JSON.stringify({lineas: lineasCarrito(), cliente_id: document.getElementById('cliente').value || null,
+                            nombre: document.getElementById('proNombre').value.trim(),
+                            correo: document.getElementById('proCorreo').value.trim(),
+                            nota: document.getElementById('proNota').value.trim()})});
+    const d = await r.json();
+    ok.disabled = false;
+    if (!d.ok){ err.textContent = d.error || 'No se pudo crear.'; if (ventana) ventana.close(); return; }
+    document.getElementById('dlgProforma').close();
+    if (ventana) ventana.location = d.url; else window.open(d.url, '_blank');
+    msg(`📄 Proforma ${d.numero} lista. La venta sigue abierta por si paga ahora.`);
+  } catch(_){
+    ok.disabled = false; err.textContent = 'No se pudo conectar con el ERP.';
+    if (ventana) ventana.close();
+  }
+});
+
 // --- ¿A nombre de quién? (05/11/2026, encargo v3) ---------------------------
 // Al cobrar sin cliente, un paso corto: WhatsApp o cédula, cliente nuevo, o
 // «No quiso dar datos» (queda anotado en la venta). Fiado ya exige cliente.
@@ -1778,6 +1842,7 @@ document.addEventListener('keydown', e => {
   if (document.querySelector('dialog[open]')) return;   // los diálogos manejan su teclado
   if (e.key === 'F1'){ e.preventDefault(); pedirEfectivo(); return; }
   if (e.key === 'F4'){ e.preventDefault(); pedirMixto(); return; }
+  if (e.key === 'F6'){ e.preventDefault(); pedirProforma(); return; }
   const medios = {F2:'TAR', F3:'SIN'};
   if (medios[e.key]){ e.preventDefault(); cobrar(medios[e.key]); }
 });

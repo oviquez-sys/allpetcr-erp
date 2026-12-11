@@ -97,6 +97,10 @@ class Producto(models.Model):
     categoria_original = models.CharField(max_length=120, blank=True, help_text="Categoría del Excel original, pendiente de depurar")
     codigo_barras = models.CharField(max_length=30, blank=True, db_index=True)
     presentacion = models.CharField(max_length=120, blank=True)
+    # Colores en que viene (11/12/2026, catalogo/colores.py): solo para
+    # mostrar; no hay existencia por color.
+    colores = models.CharField("colores disponibles", max_length=200, blank=True,
+                               help_text="Separados por coma, ej. «Rojo, Azul, Negro». Opcional.")
     # Texto de venta que publica el sitio. Vive en el ERP y no en el sitio
     # web a propósito: si viviera allá, cada corrección de una descripción
     # sería un despliegue, y el personal de la tienda —que es quien conoce el
@@ -284,6 +288,10 @@ class Producto(models.Model):
             if motivo:
                 self.publicar_web = False
                 self.web_nota = f"Entró sin publicar: parece medicamento ({motivo})"[:150]
+        # «rojo, Azul ; negro» se guarda «Rojo, Azul, Negro» venga de donde venga.
+        if self.colores:
+            from .colores import normalizar
+            self.colores = normalizar(self.colores)
         super().save(*args, **kwargs)
 
     @property
@@ -305,6 +313,11 @@ class Producto(models.Model):
     # contarse distinto. En régimen simplificado no se desglosa IVA: ahí
     # `precio_sin_iva` es el precio completo, igual que antes.
     # ------------------------------------------------------------------
+
+    @property
+    def lista_colores(self):
+        from .colores import lista
+        return lista(self.colores)
 
     @property
     def tarifa_iva(self):

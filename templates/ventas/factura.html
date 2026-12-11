@@ -334,10 +334,12 @@ td.tot{font-weight:600}
          El día que el negocio pase a régimen tradicional y el Bloque de
          facturación electrónica se encienda, ESTA línea es una de las que hay
          que volver a cambiar. {% endcomment %}
-      <div class="tipo">Recibo</div>
+      <div class="tipo">{% if es_proforma %}Factura proforma{% else %}Recibo{% endif %}</div>
       <div class="num">{{ f.numero }}</div>
       <div class="fecha">{{ f.creado_en|date:"d \d\e F \d\e Y" }} · {{ f.creado_en|date:"h:i A" }}</div>
-      {% if f.estado_visual == "PAG" %}
+      {% if es_proforma %}
+      <div class="badge pen"><span class="dot"></span>Válida hasta el {{ f.valida_hasta|date:"d/m/Y" }}</div>
+      {% elif f.estado_visual == "PAG" %}
       <div class="badge pag"><span class="dot"></span>Pagada</div>
       {% elif f.estado_visual == "PEN" %}
       <div class="badge pen"><span class="dot"></span>Pendiente</div>
@@ -356,7 +358,28 @@ td.tot{font-weight:600}
 
       <div class="seccion-titulo">Detalles</div>
       <div class="datos">
-        {% if f.cliente %}
+        {% if es_proforma %}
+        <div class="dato">
+          <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
+          <div class="tx"><div class="l">A nombre de</div><div class="v">{{ f.nombre_cliente|default:"Cliente" }}</div></div>
+        </div>
+        {% if f.cliente.direccion %}
+        <div class="dato">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.4 7-12a7 7 0 1 0-14 0c0 5.6 7 12 7 12z"/><circle cx="12" cy="9" r="2.3"/></svg></div>
+          <div class="tx"><div class="l">Dirección</div><div class="v">{{ f.cliente.direccion }}</div></div>
+        </div>
+        {% endif %}
+        <div class="dato">
+          <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></div>
+          <div class="tx"><div class="l">Válida hasta</div><div class="v">{{ f.valida_hasta|date:"d \d\e F \d\e Y" }}</div></div>
+        </div>
+        {% if f.nota %}
+        <div class="dato">
+          <div class="ic"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></div>
+          <div class="tx"><div class="l">Nota</div><div class="v">{{ f.nota }}</div></div>
+        </div>
+        {% endif %}
+        {% elif f.cliente %}
         <div class="dato">
           <div class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></div>
           <div class="tx"><div class="l">Cliente</div><div class="v">{{ f.cliente.nombre }}</div></div>
@@ -368,10 +391,12 @@ td.tot{font-weight:600}
         </div>
         {% endif %}
         {% endif %}
+        {% if not es_proforma %}
         <div class="dato">
           <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18"/></svg></div>
           <div class="tx"><div class="l">Método de pago</div><div class="v">{{ f.get_medio_pago_display }}</div></div>
         </div>
+        {% endif %}
       </div>
 
       <div class="seccion-titulo">Productos</div>
@@ -460,6 +485,16 @@ td.tot{font-weight:600}
       </div>
       {% endif %}{% endwith %}
 
+      {% if es_proforma %}
+      <div class="panel-bloque">
+        <div class="panel-titulo">Condiciones</div>
+        <div class="resumen-panel">
+          <div class="fila"><span class="l">Vigencia</span><span class="v">{{ validez_dias }} días</span></div>
+          <div class="fila"><span class="l">Precios</span><span class="v">con IVA incluido</span></div>
+          <div class="fila"><span class="l">Disponibilidad</span><span class="v">sujeta a existencia</span></div>
+        </div>
+      </div>
+      {% else %}
       <div class="panel-bloque">
         <div class="panel-titulo">Pago</div>
         <div class="pago-panel">
@@ -470,6 +505,7 @@ td.tot{font-weight:600}
           </div>
         </div>
       </div>
+      {% endif %}
 
     </div>
   </div>
@@ -488,16 +524,17 @@ td.tot{font-weight:600}
     </div>
     <div class="legal">
       {{ f.empresa.nombre }}{% if f.empresa.identificacion %} · Céd. {{ f.empresa.identificacion }}{% endif %}<br>
-      {% if f.empresa.regimen == "RTS" %}Comprobante del Régimen de Tributación Simplificada — {% endif %}Documento interno de control, no constituye comprobante electrónico
+      {% if es_proforma %}Factura proforma: cotización sin valor fiscal, no es una factura ni un comprobante electrónico. Precios válidos hasta el {{ f.valida_hasta|date:"d/m/Y" }}.
+      {% else %}{% if f.empresa.regimen == "RTS" %}Comprobante del Régimen de Tributación Simplificada — {% endif %}Documento interno de control, no constituye comprobante electrónico{% endif %}
     </div>
   </div>
 
   {% if not es_email %}
   <div class="acciones">
-    <form method="post" action="{% url 'ventas:factura_enviar' f.pk %}">
+    <form method="post" action="{% if es_proforma %}{% url 'ventas:proforma_enviar' f.pk %}{% else %}{% url 'ventas:factura_enviar' f.pk %}{% endif %}">
       {% csrf_token %}
       <input type="email" name="destinatario" placeholder="correo del cliente"
-             value="{{ f.cliente.email|default:'' }}" required>
+             value="{% if es_proforma %}{{ f.correo|default:'' }}{% else %}{{ f.cliente.email|default:'' }}{% endif %}" required>
       <button type="submit" class="btn btn-primario">
         <svg viewBox="0 0 24 24" fill="none"><path d="M3 7l9 6 9-6"/><rect x="3" y="5" width="18" height="14" rx="2"/></svg>
         Enviar por correo
@@ -507,7 +544,7 @@ td.tot{font-weight:600}
       <svg viewBox="0 0 24 24" fill="none"><path d="M6 9V3h12v6"/><path d="M6 18H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>
       Imprimir
     </button>
-    {% if enviado_ok %}<p class="aviso ok">Factura enviada a {{ enviado_a }}.</p>{% endif %}
+    {% if enviado_ok %}<p class="aviso ok">{% if es_proforma %}Proforma{% else %}Factura{% endif %} enviada a {{ enviado_a }}.</p>{% endif %}
     {% if enviado_error %}<p class="aviso err">No se pudo enviar: {{ enviado_error }}</p>{% endif %}
   </div>
   {% endif %}

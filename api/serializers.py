@@ -45,6 +45,9 @@ class ProductoListaSerializer(serializers.ModelSerializer):
     # buscador del sitio las suma al nombre, así "comida perro cachorro"
     # encuentra los "Puppy". Mismas palabras que usa el ERP.
     etiquetas = serializers.SerializerMethodField()
+    # Colores disponibles (11/12/2026, catalogo/colores.py): lista de textos,
+    # vacía si no tiene. La web los va a mostrar como botones.
+    colores = serializers.SerializerMethodField()
     # DRF serializa DecimalField como STRING por defecto (para no perder
     # precisión). El sitio espera un number (mismo contrato que ya tenía
     # exportar_catalogo_web.py, que hacía float(p.precio_venta)) — los
@@ -73,8 +76,11 @@ class ProductoListaSerializer(serializers.ModelSerializer):
             # automático por categoría. Ver la nota larga junto al campo en
             # catalogo/models.py y la lógica en allpetcr-web/lib/vitrina.ts.
             "destacado_home", "orden_home",
-            "etiquetas",
+            "etiquetas", "colores",
         ]
+
+    def get_colores(self, obj):
+        return obj.lista_colores
 
     def get_etiquetas(self, obj):
         from catalogo.palabras_clave import etiquetas
