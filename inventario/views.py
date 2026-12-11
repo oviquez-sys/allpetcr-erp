@@ -399,6 +399,13 @@ def reponer(request):
     # `reponer_canasta` desde el 11/12/2026; esta pantalla solo muestra.
     f = _filtros_reponer(request)
     d = rp.datos(empresa, f["desde"], f["hasta"], f["ver"], f["proveedor"], f["cubrir"])
+    # Sinónimos para el buscador de la pantalla (11/12/2026): las mismas
+    # palabras que usa la caja (catalogo/palabras_clave.py).
+    if d["filas"]:
+        from catalogo.palabras_clave import etiquetas_por_id
+        etq = etiquetas_por_id(Producto.objects.filter(empresa=empresa, pk__in=[x["producto"].pk for x in d["filas"]]))
+        for fila in d["filas"]:
+            fila["etiquetas"] = etq.get(fila["producto"].pk, "")
     filtros = {k: v for k, v in {
         "ver": f["ver"], "proveedor": f["proveedor"], "cubrir": f["cubrir"] if f["cubrir"] != rp.COBERTURA else "",
     }.items() if v}

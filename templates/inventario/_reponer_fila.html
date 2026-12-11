@@ -3,7 +3,7 @@ Una fila de Reponer (11/12/2026): foto grande · qué es · sus números · la d
 Los data-* los usa static/js/reponer.js para el buscador y los filtros del resumen.
 {% endcomment %}
 <div class="it{% if f.en_canasta and ver == 'pedir' %} en-canasta{% endif %}" data-estado="{{ f.estado|default:'' }}"{% if f.por_decidir %} data-decidir{% endif %}
-     data-buscar="{{ f.producto.nombre|lower }} {{ f.codigo_proveedor|lower }} {{ f.producto.codigo_barras }} {{ f.producto.sku|lower }} {{ f.producto.marca|lower }} {{ f.proveedor|lower }}">
+     data-buscar="{{ f.producto.nombre }} {{ f.codigo_proveedor }} {{ f.producto.codigo_barras }} {{ f.producto.sku }} {{ f.producto.marca }} {{ f.proveedor }}" data-etq="{{ f.etiquetas }}">
   <div class="it-foto">{% foto_producto f.producto 96 "clickable-product-img" %}</div>
 
   <div class="it-info">

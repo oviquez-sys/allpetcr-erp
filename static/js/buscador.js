@@ -67,3 +67,64 @@ function coincideTodasLasPalabras(texto, campos) {
     return variantes(palabra).some(function (v) { return todo.indexOf(" " + v) !== -1; });
   });
 }
+
+/* CUARTO CAMBIO (11/12/2026, pedido de Oscar en Reponer: «que entienda
+ * sinónimos y palabras mal escritas»). Los sinónimos ya los traen las
+ * `etiquetas`. Para lo mal escrito ("coyar", "pelota" → "pelto"):
+ * `coincideConErrores` compara cómo SUENA (ll=y, v=b, z=s, ce=se, sin h) y
+ * acepta 1 letra de diferencia (2 si la palabra tiene 7 letras o más) contra
+ * alguna palabra del producto que EMPIECE CON LA MISMA LETRA (misma regla que el sitio web: así "pato" nunca trae "gato"). Se
+ * usa solo si la búsqueda normal no encontró nada, para no meter ruido
+ * cuando lo escrito ya está bien. */
+function distanciaEdicion(a, b) {
+  // Distancia de Damerau-Levenshtein (versión restringida): cuenta también
+  // dos letras cambiadas de lugar ("pelto" / "pleto") como un solo error.
+  var n = a.length, m = b.length, d = [], i, j;
+  for (i = 0; i <= n; i++) { d[i] = [i]; }
+  for (j = 0; j <= m; j++) { d[0][j] = j; }
+  for (i = 1; i <= n; i++) {
+    for (j = 1; j <= m; j++) {
+      var costo = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + costo);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return d[n][m];
+}
+
+// Cómo suena, no cómo se escribe: los errores más comunes en español son de
+// letras que suenan igual ("coyar" por "collar", "vaño" por "baño").
+function comoSuena(w) {
+  return w.replace(/ll/g, "y").replace(/v/g, "b").replace(/z/g, "s").replace(/c([ei])/g, "s$1")
+    .replace(/qu/g, "k").replace(/([^c]|^)h/g, "$1");
+}
+
+function parecida(palabra, candidatas) {
+  if (palabra.length < 4) return false;
+  palabra = comoSuena(palabra);
+  // Una letra de diferencia; dos solo en palabras largas. Con dos en palabras
+  // cortas, "pelto" traía «pollo» y «plato».
+  var tope = palabra.length >= 7 ? 2 : 1;
+  return candidatas.some(function (w) {
+    w = comoSuena(w || "");
+    if (!w || w[0] !== palabra[0]) return false;
+    // Completa o recién empezada a escribir ("pelot" contra "pelota").
+    return distanciaEdicion(palabra, w) <= tope ||
+      (w.length > palabra.length && distanciaEdicion(palabra, w.slice(0, palabra.length)) <= tope);
+  });
+}
+
+function coincideConErrores(texto, campos) {
+  var palabras = textoPlano(texto).split(" ").filter(function (w) {
+    return w && PALABRAS_VACIAS.indexOf(w) === -1;
+  });
+  if (!palabras.length) return true;
+  var plano = textoPlano(campos.join(" "));
+  var todo = " " + plano, candidatas = plano.split(" ");
+  return palabras.every(function (palabra) {
+    return variantes(palabra).some(function (v) { return todo.indexOf(" " + v) !== -1; }) ||
+      parecida(palabra, candidatas);
+  });
+}

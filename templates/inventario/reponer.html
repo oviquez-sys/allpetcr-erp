@@ -3,7 +3,7 @@
 
 {% block title %}Reponer{% endblock %}
 
-{% block extrahead %}{{ block.super }}<script src="{% static 'js/canasta.js' %}" defer></script><script src="{% static 'js/reponer.js' %}" defer></script><style>
+{% block extrahead %}{{ block.super }}<script src="{% static 'js/canasta.js' %}" defer></script><script src="{% static 'js/buscador.js' %}" defer></script><script src="{% static 'js/reponer.js' %}" defer></script><style>
 /* Reponer (26/11/2026; ver inventario/reponer.py). Rediseño del 11/12/2026,
    pedido de Oscar: «reordená la información, que la foto se vea más grande,
    sin la cantidad sugerida, super amigable, estilo Apple». Cada producto es
@@ -126,6 +126,7 @@ details.sec[open]>summary::before{transform:rotate(90deg)}
 .sec-sub{font-size:13px;color:#8e8e93}
 details.sec[data-sec="agotado"] .sec-t{color:#d70015}
 details.sec[data-sec="pocas"] .sec-t{color:#c2410c}
+.rp-parecido{font-size:13.5px;color:#6e6e73;margin:-6px 4px 14px}
 .sin-resultados{padding:40px 20px;text-align:center;color:#6e6e73;font-size:15px}
 .tag.decidir{background:#fff;color:#6e6e73;box-shadow:inset 0 0 0 1px #d2d2d7}
 .it-datos div.ancho{min-width:92px}
@@ -281,11 +282,12 @@ details.sec[data-sec="pocas"] .sec-t{color:#c2410c}
   {# ---------------- Buscador y filtro ---------------- #}
   {% if filas and ver != "canasta" %}
   <div class="rp-herr">
-    <label class="rp-buscar"><input type="search" id="rpBuscar" placeholder="Buscar por nombre, código o marca" autocomplete="off" aria-label="Buscar en la lista"></label>
+    <label class="rp-buscar"><input type="search" id="rpBuscar" placeholder="Buscar: nombre, código, marca… (entiende sinónimos y errores)" autocomplete="off" aria-label="Buscar en la lista"></label>
     {% if ver == "pedir" and resumen.por_decidir %}<button type="button" class="rp-filtro" data-filtro="decidir">Sin decidir · {{ resumen.por_decidir }}</button>{% endif %}
     <button type="button" class="rp-limpiar" id="rpLimpiar" hidden>Ver todo</button>
   </div>
   <div class="sin-resultados" id="rpNada" hidden>Nada coincide con la búsqueda.</div>
+  <div class="rp-parecido" id="rpParecido" hidden></div>
   {% endif %}
 
   {# ---------------- Los productos ---------------- #}

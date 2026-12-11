@@ -449,3 +449,15 @@ class RevisionDeDiseno(PantallaYExcel):
         fila = fila[:fila.index('class="it-accion"')]
         self.assertIn("sin existencia", fila)
         self.assertNotIn("alcanza", fila)
+
+
+class BuscadorConSinonimos(PantallaYExcel):
+    """11/12/2026, Oscar: el buscador de Reponer «que entienda sinónimos y
+    palabras mal escritas». Los sinónimos viajan en data-etq (las mismas
+    etiquetas de la caja); lo mal escrito lo resuelve static/js/buscador.js."""
+
+    def test_cada_fila_trae_sus_etiquetas(self):
+        from catalogo.palabras_clave import etiquetas
+        html = self.client.get(reverse("inventario:reponer"), {"atajo": "30"}).content.decode()
+        self.assertIn(f'data-etq="{etiquetas(self.bel)}"', html)
+        self.assertIn("js/buscador.js", html)

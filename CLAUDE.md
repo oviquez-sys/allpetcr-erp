@@ -953,6 +953,14 @@ Qué reponer (05/11) y Agotados (02/10), con criterios distintos de «pocas».
   (`reponer.ATAJOS_PANTALLA`; los otros siguen por dirección) y sin código de
   barras en la fila si hay código del proveedor. La fila vive en
   `templates/inventario/_reponer_fila.html`; filtros en `static/js/reponer.js`.
+- **Buscador con sinónimos y errores (11/12/2026).** La vista pone en cada fila
+  `etiquetas` (`palabras_clave.etiquetas_por_id`, las de la caja) → `data-etq`.
+  `reponer.js` usa `coincideTodasLasPalabras` de `static/js/buscador.js`, y
+  SOLO si eso no encuentra nada, `coincideConErrores` (nuevo, en el mismo
+  archivo; la caja no lo usa): compara cómo suena (`comoSuena`: ll=y, v=b,
+  z=s, ce/ci=se/si, sin h), misma primera letra, 1 letra de diferencia (2 con
+  7 letras o más), también contra el comienzo de la palabra; avisa «No
+  encontré X tal cual». Con tope 2 en palabras cortas «pelto» traía «pollo».
 - **No se vende** (pestaña `ver=dormido`, `reponer.dormidos`): con existencia
   y sin una venta en el rango, que ya estaban antes del rango (ni creados ni
   comprados dentro); valor = existencia × costo PROMEDIO (lo que costó lo que

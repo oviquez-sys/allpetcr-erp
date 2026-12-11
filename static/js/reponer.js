@@ -22,23 +22,37 @@
   var secciones = Array.prototype.slice.call(document.querySelectorAll('details.sec'));
   secciones.forEach(function (d) { d.dataset.abierta = d.open ? '1' : ''; });
 
-  function coincide(fila, palabras) {
+  // Sinónimos y palabras mal escritas (11/12/2026): la misma búsqueda de la
+  // caja (static/js/buscador.js) sobre el nombre, los códigos, la marca, el
+  // proveedor y las `etiquetas` que manda el servidor. Primero la búsqueda
+  // normal; solo si no encuentra nada, la que tolera errores.
+  var parecido = document.getElementById('rpParecido');
+  function pasaFiltro(fila) {
     if (filtro === 'decidir' && !fila.hasAttribute('data-decidir')) return false;
     if (filtro && filtro !== 'decidir' && fila.dataset.estado !== filtro) return false;
-    if (!palabras.length) return true;
-    var texto = fila.dataset.texto || (fila.dataset.texto = sinTildes(fila.dataset.buscar));
-    return palabras.every(function (p) { return texto.indexOf(p) !== -1; });
+    return true;
   }
+  function campos(fila) { return [fila.dataset.buscar || '', fila.dataset.etq || '']; }
 
   function aplicar() {
-    var palabras = sinTildes(buscar.value).split(/\s+/).filter(Boolean);
+    var texto = buscar.value.trim();
+    var palabras = sinTildes(texto).split(/\s+/).filter(Boolean);
     var activo = palabras.length > 0 || filtro !== '';
+    var filas = Array.prototype.slice.call(document.querySelectorAll('.it'));
+    var exacta = function (f) { return !texto || coincideTodasLasPalabras(texto, campos(f)); };
+    var conErrores = function (f) { return coincideConErrores(texto, campos(f)); };
+    var regla = exacta, usoErrores = false;
+    if (texto && !filas.some(function (f) { return pasaFiltro(f) && exacta(f); })) { regla = conErrores; usoErrores = true; }
     var total = 0;
-    document.querySelectorAll('.it').forEach(function (fila) {
-      var ver = coincide(fila, palabras);
+    filas.forEach(function (fila) {
+      var ver = pasaFiltro(fila) && regla(fila);
       fila.hidden = !ver;
       if (ver) total++;
     });
+    if (parecido) {
+      parecido.hidden = !(usoErrores && total > 0);
+      parecido.textContent = 'No encontré «' + texto + '» tal cual: te muestro lo más parecido.';
+    }
     secciones.forEach(function (d) {
       var visibles = d.querySelectorAll('.it:not([hidden])').length;
       d.hidden = activo && visibles === 0;
