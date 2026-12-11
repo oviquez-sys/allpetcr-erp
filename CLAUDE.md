@@ -937,6 +937,22 @@ Qué reponer (05/11) y Agotados (02/10), con criterios distintos de «pocas».
   columna «Pedir»/«Sugería», el filtro «Pedir para» y la nota «sugería» del
   Excel de la canasta. El cálculo de «Pedir» sigue en `datos` y en el Excel de
   «Para pedir». `canasta.js` busca la fila con `.closest('.it')`.
+- **Revisión de diseño (11/12/2026).** Oscar aprobó las seis mejoras:
+  (1) «Para pedir» en tres `details.sec`: Agotados y Se acaban pronto abiertas,
+  Con existencia cerrada (`datos` ordena primero por estado; `resumen.hay` y
+  `resumen.por_decidir`); buscador `#rpBuscar` (sin tildes, todas las
+  palabras, «/» lo enfoca). (2) Barra fija `#cnBarra` abajo con productos y
+  costo (`canasta.resumen` trae `total`; el JSON también) y el asistente
+  plegado en un círculo a la izquierda en esta pantalla (CSS sobre
+  `#allpet-chat-dock`, se abre al pasar el mouse o al escribir). (3) Botón
+  «Agregar» suave hasta que hay cantidad (`.listo`); Enter agrega y pasa a la
+  casilla siguiente a la vista. (4) Un dato por estado: agotado = vendidas +
+  «N días sin existencia»; los demás = quedan, vendidas, «N días» alcanza.
+  (5) Los números del resumen filtran (`data-filtro`); «Por decidir» rojo pasó
+  a etiqueta gris «Sin decidir» + filtro. (6) Cuatro atajos de fecha
+  (`reponer.ATAJOS_PANTALLA`; los otros siguen por dirección) y sin código de
+  barras en la fila si hay código del proveedor. La fila vive en
+  `templates/inventario/_reponer_fila.html`; filtros en `static/js/reponer.js`.
 - **No se vende** (pestaña `ver=dormido`, `reponer.dormidos`): con existencia
   y sin una venta en el rango, que ya estaban antes del rango (ni creados ni
   comprados dentro); valor = existencia × costo PROMEDIO (lo que costó lo que

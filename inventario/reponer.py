@@ -63,6 +63,11 @@ from .agotados import _ultima_compra, codigo_proveedor
 from .models import Agotamiento
 from .vendido import ATAJOS, normalizar, rango_de_atajo, vendidas_netas
 
+# Los atajos de fecha que se ven en la pantalla (11/12/2026: eran nueve; Oscar
+# aceptó dejar cuatro). Los demás siguen funcionando por dirección y en las
+# fechas a mano.
+ATAJOS_PANTALLA = [("semana", "Esta semana"), ("7", "7 días"), ("30", "30 días"), ("mes", "Este mes")]
+
 VISTAS = {
     # 11/12/2026: «Para pedir» junta lo que antes eran «Todo lo vendido» y
     # «Agotados», de lo más urgente a lo menos, y ahí mismo se decide. «Ya
@@ -299,8 +304,11 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
     # Prioridad (11/12/2026, Oscar: «ordenado por prioridad dependiendo de la
     # cantidad que queda»): primero lo agotado (lo que más se vende, arriba),
     # después lo que se acaba antes; lo que no tiene ritmo de venta, al final.
+    # Desde el 11/12/2026 la pantalla las muestra en tres secciones (Agotados ·
+    # Se acaban pronto · Con existencia), así que se ordena primero por estado.
+    orden_estado = {AGOTADO: 0, POCAS: 1, HAY: 2}
     filas.sort(key=lambda f: (
-        f["estado"] != AGOTADO,
+        orden_estado[f["estado"]],
         -f["diaria"] if f["estado"] == AGOTADO else (f["alcanza"] if f["alcanza"] is not None else 10 ** 9),
         -f["vendidas"], f["producto"].nombre))
     grupos = []
@@ -332,6 +340,8 @@ def datos(empresa, desde, hasta, ver="pedir", proveedor="", cubrir=COBERTURA):
             "vendidas": sum((f["vendidas"] for f in filas), Decimal("0")),
             "agotados": sum(1 for f in filas if f["estado"] == AGOTADO),
             "pocas": sum(1 for f in filas if f["estado"] == POCAS),
+            "hay": sum(1 for f in filas if f["estado"] == HAY),
+            "por_decidir": sum(1 for f in filas if f.get("por_decidir")),
             "a_pedir": sum(1 for f in filas if f["pedir"]),
             "unidades_pedir": sum(f["pedir"] for f in filas),
             "total": sum((f["subtotal"] for f in filas), Decimal("0")),

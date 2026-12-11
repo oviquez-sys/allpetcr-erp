@@ -354,7 +354,7 @@ class CanastaDelPedido(PantallaYExcel):
 
     def test_cada_fila_trae_su_boton(self):
         r = self.client.get(reverse("inventario:reponer"))
-        self.assertContains(r, "🛒 Agregar")
+        self.assertContains(r, ">Agregar</button>")
         self.assertContains(r, 'class="rp-btn cn-pill"')
 
     def test_la_casilla_viene_en_blanco(self):
@@ -415,3 +415,37 @@ class UnaSolaListaPorPrioridad(Base):
         self.assertEqual(por_decidir(self.empresa), 1)
         canasta.poner(self.empresa, p.pk, 3, usuario=self.usuario)
         self.assertEqual(por_decidir(self.empresa), 0)
+
+
+class RevisionDeDiseno(PantallaYExcel):
+    """11/12/2026: secciones por urgencia, buscador, filtros en el resumen,
+    barra fija de la canasta y un dato por estado."""
+
+    def test_secciones_y_barra(self):
+        from inventario import canasta
+        r = self.client.get(reverse("inventario:reponer"), {"atajo": "30"})
+        html = r.content.decode()
+        self.assertIn('data-sec="pocas" open', html)       # Belina: 40 a pedir, quedan pocas
+        self.assertIn('id="rpBuscar"', html)
+        self.assertIn('data-filtro="agotado"', html)
+        self.assertIn('id="cnBarra" href', html)
+        barra = html[html.index('id="cnBarra"'):]
+        self.assertIn("hidden", barra[:barra.index(">")])           # vacía: la barra no se ve
+        canasta.poner(self.empresa, self.bel.pk, 10)
+        self.assertEqual(canasta.resumen(self.empresa), {"productos": 1, "unidades": 10, "total": 7000})
+        html = self.client.get(reverse("inventario:reponer"), {"atajo": "30"}).content.decode()
+        self.assertIn("₡7.000", html)
+
+    def test_cuatro_atajos(self):
+        r = self.client.get(reverse("inventario:reponer"))
+        self.assertEqual([c for c, _ in r.context["atajos"]], ["semana", "7", "30", "mes"])
+        self.assertNotContains(r, ">Mes pasado<")
+
+    def test_el_agotado_dice_hace_cuanto_y_no_repite_ceros(self):
+        p = self.producto("SECO", 2)
+        self.vender(p, 2, hace_dias=3)
+        html = self.client.get(reverse("inventario:reponer"), {"atajo": "30"}).content.decode()
+        fila = html[html.index("Producto SECO"):]
+        fila = fila[:fila.index('class="it-accion"')]
+        self.assertIn("sin existencia", fila)
+        self.assertNotIn("alcanza", fila)

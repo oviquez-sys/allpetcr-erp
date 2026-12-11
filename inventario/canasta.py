@@ -39,8 +39,21 @@ def cantidades(empresa) -> dict:
 
 
 def resumen(empresa) -> dict:
-    c = cantidades(empresa)
-    return {"productos": len(c), "unidades": sum(c.values())}
+    """Lo que dice la barra de la canasta (11/12/2026): cuántos productos,
+    cuántas unidades y cuánto cuesta, con el mismo costo que la pestaña
+    «Canasta» (reposición; si no hay, el promedio)."""
+    from decimal import Decimal
+
+    from catalogo.costos import reposiciones
+
+    lineas = list(LineaCanasta.objects.filter(producto__empresa=empresa).select_related("producto"))
+    costos = reposiciones([l.producto for l in lineas]) if lineas else {}
+    total = Decimal("0")
+    for l in lineas:
+        costo = costos.get(l.producto_id) or l.producto.costo_promedio or Decimal("0")
+        total += costo * l.cantidad
+    return {"productos": len(lineas), "unidades": sum(l.cantidad for l in lineas),
+            "total": int(total.quantize(Decimal("1")))}
 
 
 def poner(empresa, producto_id, cantidad, usuario=None) -> int:

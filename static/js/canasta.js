@@ -7,11 +7,32 @@
 (function () {
   'use strict';
 
-  function pintarCuenta(n) {
+  function colones(n) {
+    return '₡' + Math.round(n || 0).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  // El contador de arriba, la pestaña y la barra de abajo (11/12/2026).
+  function pintarCuenta(n, total) {
     document.querySelectorAll('[data-cn-n]').forEach(function (el) {
       el.textContent = n;
       if (el.classList.contains('cn')) el.hidden = !n;
     });
+    document.querySelectorAll('[data-cn-palabra]').forEach(function (el) { el.textContent = n === 1 ? 'producto' : 'productos'; });
+    if (total !== undefined) document.querySelectorAll('[data-cn-total]').forEach(function (el) { el.textContent = colones(total); });
+    var barra = document.getElementById('cnBarra');
+    if (barra) {
+      barra.hidden = !n;
+      barra.classList.remove('pulso'); void barra.offsetWidth; barra.classList.add('pulso');
+    }
+  }
+
+  // Enter agrega y el cursor pasa a la casilla del siguiente producto a la vista.
+  function siguiente(form) {
+    var casillas = Array.prototype.filter.call(document.querySelectorAll('form.cn input[name=cantidad]'),
+      function (i) { return i.offsetParent !== null; });
+    var i = casillas.indexOf(form.querySelector('input[name=cantidad]'));
+    var prox = casillas[i + 1];
+    if (prox) { prox.focus(); prox.scrollIntoView({block: 'center', behavior: 'smooth'}); }
   }
 
   function pintarFila(form, cantidad) {
@@ -23,14 +44,18 @@
     form.classList.remove('cambio');
     // Sin cantidad sugerida (11/12/2026): fuera de la canasta queda en blanco.
     form.querySelector('input[name=cantidad]').value = en ? cantidad : '';
-    if (poner) poner.textContent = en ? '✓ En la canasta' : '🛒 Agregar';
+    form.classList.remove('listo');
+    if (poner) poner.textContent = en ? '✓ En la canasta' : 'Agregar';
     if (quitar) quitar.hidden = !en;
     if (fila) fila.classList.toggle('en-canasta', en);
   }
 
   document.addEventListener('input', function (e) {
     var form = e.target.closest && e.target.closest('form.cn');
-    if (!form || !form.classList.contains('en')) return;
+    if (!form) return;
+    // El botón se enciende cuando hay una cantidad escrita.
+    form.classList.toggle('listo', !!e.target.value);
+    if (!form.classList.contains('en')) return;
     form.classList.add('cambio');
     var poner = form.querySelector('.cn-poner');
     if (poner) poner.textContent = 'Guardar';
@@ -53,7 +78,7 @@
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d.ok) { window.alert(d.error || 'No se pudo guardar.'); return; }
-          pintarCuenta(d.productos);
+          pintarCuenta(d.productos, d.total);
           var fila = form.closest('.it');
           if (fila) fila.remove();
         })
@@ -76,10 +101,11 @@
       .then(function (x) {
         if (boton) boton.disabled = false;
         if (!x.d.ok) { window.alert(x.d.error || 'No se pudo guardar.'); return; }
-        pintarCuenta(x.d.productos);
+        pintarCuenta(x.d.productos, x.d.total);
         // En la pestaña «Canasta» cambian los totales y los grupos: se recarga.
         if (form.closest('[data-recargar]')) { window.location.reload(); return; }
         pintarFila(form, x.d.cantidad || 0);
+        if (datos.get('accion') === 'poner') siguiente(form);
       })
       .catch(function () {
         if (boton) boton.disabled = false;

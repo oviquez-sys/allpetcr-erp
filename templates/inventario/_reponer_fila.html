@@ -1,0 +1,70 @@
+{% load formato %}{% comment %}
+Una fila de Reponer (11/12/2026): foto grande · qué es · sus números · la decisión.
+Los data-* los usa static/js/reponer.js para el buscador y los filtros del resumen.
+{% endcomment %}
+<div class="it{% if f.en_canasta and ver == 'pedir' %} en-canasta{% endif %}" data-estado="{{ f.estado|default:'' }}"{% if f.por_decidir %} data-decidir{% endif %}
+     data-buscar="{{ f.producto.nombre|lower }} {{ f.codigo_proveedor|lower }} {{ f.producto.codigo_barras }} {{ f.producto.sku|lower }} {{ f.producto.marca|lower }} {{ f.proveedor|lower }}">
+  <div class="it-foto">{% foto_producto f.producto 96 "clickable-product-img" %}</div>
+
+  <div class="it-info">
+    <div class="it-tags">
+      {% if ver == "no_pedir" %}<span class="tag NO">No volver a pedir</span>
+      {% elif ver == "dormido" %}<span class="tag hay">{% if f.ultima_venta %}Sin vender hace {{ f.dias_sin_vender }} día{{ f.dias_sin_vender|pluralize }}{% else %}Nunca se ha vendido{% endif %}</span>
+      {% else %}<span class="tag {{ f.estado }}">{{ f.estado_texto }}</span>{% if f.por_decidir and ver == "pedir" %}<span class="tag decidir" title="Se agotó y nadie ha decidido si se vuelve a pedir">Sin decidir</span>{% endif %}{% endif %}
+    </div>
+    <div class="it-nombre">{% if ver == "dormido" %}<a href="{% url 'inventario:ajuste_producto' f.producto.pk %}">{{ f.producto.nombre }}</a>{% else %}{{ f.producto.nombre }}{% endif %}</div>
+    {# Para pedir sirve el código del proveedor; el de barras solo si no hay otro (sigue en el Excel). #}
+    <div class="it-meta">{% if f.codigo_proveedor %}<span class="cod">Cód. {{ f.codigo_proveedor }}</span>{% elif f.producto.codigo_barras %}Barras {{ f.producto.codigo_barras }}{% else %}SKU {{ f.producto.sku }}{% endif %}{% if f.producto.marca %} · {{ f.producto.marca }}{% endif %}</div>
+    <div class="it-meta">
+      {% if f.proveedor %}{% if ver != "canasta" and f.proveedor_id %}<a href="?{{ qs_sin_prov }}&proveedor={{ f.proveedor|urlencode }}">{{ f.proveedor }}</a>{% else %}{{ f.proveedor }}{% endif %}{% else %}Sin proveedor{% endif %}
+      {% if f.llega and ver != "dormido" %} · <span class="llega">Llega {{ f.llega|date:"D j/m" }}</span>{% endif %}
+      {% if f.caja %} · Se pide por caja de {{ f.caja.unidades_por_empaque }}{% endif %}
+      {% if ver == "dormido" and f.ultima_compra %} · Última compra {{ f.ultima_compra|date:"d/m/Y" }}{% endif %}
+    </div>
+    {% if ver == "no_pedir" %}<div class="quien">{% if f.descartado.nota %}«{{ f.descartado.nota }}» · {% endif %}{% if f.descartado.decidido_por %}{{ f.descartado.decidido_por.get_full_name|default:f.descartado.decidido_por.username }} · {% endif %}{{ f.descartado.decidido_en|date:"d/m/Y" }}</div>{% endif %}
+  </div>
+
+  {# Un dato por estado, sin repetir (11/12/2026): un agotado no dice «0», «0 d» y «Agotado» a la vez. #}
+  <div class="it-datos">
+    {% if ver == "dormido" %}
+      <div><b>{{ f.quedan|floatformat:"-2" }}</b><span>quedan</span></div>
+      <div><b>₡{{ f.costo|crc:0 }}</b><span>costo c/u</span></div>
+      <div><b class="rojo">₡{{ f.valor|crc:0 }}</b><span>parado</span></div>
+    {% elif ver == "canasta" %}
+      <div><b>{{ f.quedan|floatformat:"-2" }}</b><span>quedan</span></div>
+      <div><b>{{ f.vendidas|floatformat:"-2" }}</b><span>vendidas</span></div>
+      <div><b>₡{{ f.subtotal|crc:0 }}</b><span>₡{{ f.costo|crc:0 }} c/u</span></div>
+    {% elif f.estado == "agotado" %}
+      <div><b>{{ f.vendidas|floatformat:"-2" }}</b><span>vendidas</span></div>
+      <div class="ancho"><b class="rojo">{% if f.dias_agotado %}{{ f.dias_agotado }} día{{ f.dias_agotado|pluralize }}{% elif f.aviso %}hoy{% else %}—{% endif %}</b><span>sin existencia</span></div>
+    {% else %}
+      <div><b class="{% if f.estado == 'pocas' %}ambar{% endif %}">{{ f.quedan|floatformat:"-2" }}</b><span>quedan</span></div>
+      <div><b>{{ f.vendidas|floatformat:"-2" }}</b><span>vendidas</span></div>
+      <div class="ancho"><b>{% if f.alcanza is None %}—{% else %}{{ f.alcanza }} día{{ f.alcanza|pluralize }}{% endif %}</b><span>{% if f.alcanza is None %}sin ritmo{% else %}alcanza{% endif %}</span></div>
+    {% endif %}
+  </div>
+
+  <div class="it-accion">
+    {% if ver == "no_pedir" %}
+      <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="np" data-quita-fila>
+        {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+        <button name="accion" value="volver_pedir" class="np-btn">↩ Volver a pedir</button>
+      </form>
+    {% elif ver != "dormido" %}
+      <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="cn{% if f.en_canasta %} en{% endif %}">
+        {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+        {# Sin cantidad sugerida (11/12/2026, Oscar): la decide quien pide. Enter agrega y salta a la siguiente. #}
+        <input type="number" name="cantidad" min="1" step="1" inputmode="numeric" required placeholder="Cant."
+               aria-label="Cuántas pedir" value="{% if f.en_canasta %}{{ f.en_canasta }}{% endif %}">
+        <button name="accion" value="poner" class="cn-poner">{% if ver == "canasta" %}Guardar{% elif f.en_canasta %}✓ En la canasta{% else %}Agregar{% endif %}</button>
+        <button name="accion" value="quitar" class="cn-quitar" formnovalidate title="Sacar de la canasta" aria-label="Sacar de la canasta"{% if not f.en_canasta %} hidden{% endif %}>✕</button>
+      </form>
+      {% if ver == "pedir" %}
+      <form method="post" action="{% url 'inventario:reponer_canasta' %}" class="np" data-quita-fila data-pregunta="¿No volver a pedir «{{ f.producto.nombre }}»? Sale de esta lista y queda en «No volver a pedir».">
+        {% csrf_token %}<input type="hidden" name="producto" value="{{ f.producto.pk }}"><input type="hidden" name="volver" value="{{ volver }}">
+        <button name="accion" value="no_pedir" class="np-link">No volver a pedir</button>
+      </form>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>

@@ -407,7 +407,7 @@ def reponer(request):
     return render(request, "inventario/reponer.html", {
         "title": "Reponer",
         **d,
-        "atajo": f["atajo"], "atajos": rp.ATAJOS, "vistas": rp.VISTAS, "coberturas": rp.COBERTURAS,
+        "atajo": f["atajo"], "atajos": rp.ATAJOS_PANTALLA, "vistas": rp.VISTAS, "coberturas": rp.COBERTURAS,
         "por_decidir": ag.por_decidir(empresa),
         "hoy": timezone.localdate(),
         # Para armar los enlaces sin perder lo demás que se eligió.
