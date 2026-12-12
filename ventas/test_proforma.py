@@ -85,6 +85,8 @@ class LaProforma(BaseVentas):
         self.assertIn("13.500", html)
         self.assertNotIn("Método de pago", html)
         self.assertIn("cotización sin valor fiscal", html)
+        self.assertIn('class="prod-con-foto"', html)          # con la foto de cada producto (12/12/2026)
+        self.assertIn('width:84px', html)
         self.assertEqual(Proforma.objects.count(), 1)
 
     def test_el_pos_tiene_el_boton(self):

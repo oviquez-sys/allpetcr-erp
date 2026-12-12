@@ -172,6 +172,8 @@ td.n{text-align:right; font-variant-numeric:tabular-nums; color:var(--ink)}
 td.c{text-align:center; color:var(--ink2)}
 td.tot{font-weight:600}
 .prod-nombre{font-weight:500}
+.prod-con-foto{display:flex;align-items:center;gap:16px}
+.prod-con-foto .foto-prod{flex:0 0 auto;object-fit:contain;background:#fff;border:1px solid var(--line);display:flex;align-items:center;justify-content:center}
 .regalo{
   display:inline-block; margin-left:8px; font-size:10px; font-weight:700;
   color:var(--dorado-d); background:#fbf3e3; padding:3px 9px; border-radius:980px;
@@ -412,7 +414,12 @@ td.tot{font-weight:600}
         <tbody>
         {% for l in f.lineas.all %}
           <tr>
+            {% if es_proforma %}
+            {% comment %} En la proforma va la foto de cada producto, grande (12/12/2026, Oscar). {% endcomment %}
+            <td><div class="prod-con-foto">{% foto_producto l.foto_de 84 "pf-foto" %}<div><span class="prod-nombre">{{ l.producto.nombre }}</span>{% if l.es_regalia %}<span class="regalo">Regalo</span>{% endif %}</div></div></td>
+            {% else %}
             <td><span class="prod-nombre">{{ l.producto.nombre }}</span>{% if l.es_regalia %}<span class="regalo">Regalo</span>{% endif %}</td>
+            {% endif %}
             <td class="c">{{ l.cantidad }}</td>
             <td class="n">{% if l.es_regalia %}—{% else %}₡{{ l.precio_unitario|crc:0 }}{% endif %}</td>
             <td class="n tot">{% if l.es_regalia %}₡0{% else %}₡{{ l.total|crc:0 }}{% endif %}</td>

@@ -1018,6 +1018,10 @@ factura proforma con el mismo formato de la factura digital». Docstring de
   pestaña se abre en el clic para que no la bloqueen). Correo:
   `ventas:proforma_enviar` (PDF adjunto si hay Chromium; sin servicio de
   correo responde 503 y sugiere imprimir/guardar PDF). Cajero y gerente.
+- Foto de cada producto en la proforma, 84 px (12/12/2026, Oscar):
+  `Proforma.lineas` trae `foto_de` (el Producto, `in_bulk`) y la plantilla usa
+  `{% foto_producto l.foto_de 84 %}` solo con `es_proforma`; el nombre sigue
+  siendo el guardado. Vigencia de 8 días confirmada por Oscar.
 - Pruebas: `ventas/test_proforma.py`.
 
 ## Colores disponibles de un producto (11/12/2026)

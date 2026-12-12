@@ -503,10 +503,15 @@ class Proforma(models.Model):
     def lineas(self):
         from decimal import Decimal
         from types import SimpleNamespace
+        # El producto de verdad, para mostrar su foto (12/12/2026, pedido de
+        # Oscar). El nombre sigue siendo el de la foto guardada: si mañana le
+        # cambian el nombre al producto, la proforma de hoy no cambia.
+        productos = Producto.objects.in_bulk([d.get("producto_id") for d in self.detalle if d.get("producto_id")])
         filas = []
         for d in self.detalle:
             filas.append(SimpleNamespace(
-                producto=SimpleNamespace(nombre=d["nombre"]), cantidad=Decimal(d["cantidad"]).normalize(),
+                producto=SimpleNamespace(nombre=d["nombre"]), foto_de=productos.get(d.get("producto_id")),
+                cantidad=Decimal(d["cantidad"]).normalize(),
                 precio_unitario=Decimal(d["precio"]), total=Decimal(d["total"]), es_regalia=d.get("regalia", False),
                 descuento_pct=Decimal(d.get("descuento_pct", "0")).normalize(),
                 descuento_negociado=Decimal(d.get("descuento", "0"))))
