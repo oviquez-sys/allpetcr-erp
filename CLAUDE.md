@@ -1024,6 +1024,26 @@ factura proforma con el mismo formato de la factura digital». Docstring de
   siendo el guardado. Vigencia de 8 días confirmada por Oscar.
 - Pruebas: `ventas/test_proforma.py`.
 
+## Reclasificar productos con categorías nuevas (12/12/2026)
+
+Oscar mandó «Reclasificacion_productos_AllPet_12-12.xlsx» (362 filas): crear
+categorías, renombrar dos, mover productos y corregir mascotas, con resumen
+ANTES de guardar. Se hace por la pantalla de siempre, `catalogo:completar`
+(subir → revisión → Confirmar); docstring «RECLASIFICAR…» de
+`catalogo/completar.py` = reglas.
+- Hoja «Categorías nuevas» (Acción · Dónde · Nombre): «Crear categoría
+  principal» / «Crear subcategoría» (Dónde = madre o «(principal)») y «Cambiar
+  nombre» con ««Viejo» → «Nuevo»». `_leer_acciones` decide crear / renombrar /
+  ya existe / ya hecho / error; `aplicar_categorias` lo hace en la MISMA
+  transacción que los productos (firma `{"cambios", "acciones"}`; la firma
+  vieja de lista sigue valiendo). Subir el mismo archivo dos veces no duplica.
+- Hoja de productos: la primera con encabezado SKU; columnas «Categoría nueva»
+  y «Mascota nueva» mandan sobre las comunes. «(se queda)», «(vacía)» y «-» =
+  no tocar ese campo. Fila con «?» en la mascota = NO se toca nada de esa fila
+  (la revisa Oscar) y sale en el recuadro «No se tocan».
+- Una categoría destino que ni existe ni se crea en la hoja = error de fila.
+- Pruebas: `catalogo/test_reclasificar.py`.
+
 ## Colores disponibles de un producto (11/12/2026)
 
 `Producto.colores` (texto, opcional; migración catalogo 0019) y

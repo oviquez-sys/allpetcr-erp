@@ -10,7 +10,13 @@
 
   <div class="cc-chips">
     <div class="cc-chip"><b>{{ productos_afectados }}</b><span>productos cambian</span></div>
+    {% if revision.acciones %}
+    <div class="cc-chip"><b>{{ cambia_categoria }}</b><span>cambian de categoría</span></div>
+    <div class="cc-chip"><b>{{ cambia_mascota }}</b><span>cambian de mascota</span></div>
+    {% else %}
     <div class="cc-chip"><b>{{ revision.cambios|length }}</b><span>datos nuevos</span></div>
+    {% endif %}
+    {% if revision.para_revisar %}<div class="cc-chip"><b>{{ revision.para_revisar|length }}</b><span>quedan para revisar (¿?)</span></div>{% endif %}
     <div class="cc-chip"><b>{{ revision.sin_cambio }}</b><span>filas sin cambios</span></div>
     <div class="cc-chip {% if not revision.errores %}cero{% endif %}"><b>{{ revision.errores|length }}</b><span>avisos</span></div>
   </div>
@@ -24,7 +30,41 @@
   </div>
   {% endif %}
 
-  {% if revision.cambios %}
+  {% comment %} Hoja «Categorías nuevas» (12/12/2026): se hace ANTES de mover productos. {% endcomment %}
+  {% if revision.acciones %}
+  <div class="cc-card" style="padding:18px 20px">
+    <div style="font-weight:700;margin-bottom:8px">1. Categorías</div>
+    <ul style="margin:0 0 0 18px;padding:0;line-height:1.8">
+      {% for a in revision.acciones %}
+      <li>{% if a.accion == "crear" %}Crear {% if a.padre %}subcategoría <b>{{ a.nombre }}</b> dentro de {{ a.padre }}{% else %}categoría principal <b>{{ a.nombre }}</b>{% endif %}
+          {% else %}Cambiar el nombre de <b>{{ a.nombre }}</b> a <b>{{ a.nuevo }}</b>{% if a.padre %} ({{ a.padre }}){% endif %}{% endif %}
+          {% if a.estado == "ya existe" or a.estado == "ya hecho" %} — <span style="color:#6e6e73">ya está, no hace falta</span>{% elif a.estado == "error" %} — <span style="color:#b5231a">no se puede (ver avisos)</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if revision.acciones and revision.por_categoria %}
+  <div class="cc-card" style="padding:18px 20px">
+    <div style="font-weight:700;margin-bottom:8px">2. Productos por categoría nueva</div>
+    <table>
+      <tbody>
+      {% for cat, n in revision.por_categoria %}<tr><td>{{ cat }}</td><td style="text-align:right;width:90px"><b>{{ n }}</b></td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+
+  {% if revision.para_revisar %}
+  <div class="cc-msg" style="background:#fff8e6;border-color:#f0c97a">
+    <b>No se tocan</b> — tienen la mascota «¿?» y las revisás vos:
+    <ul style="margin:8px 0 0 18px;padding:0">
+      {% for fila, sku, nombre, nota in revision.para_revisar %}<li>Fila {{ fila }} · {{ sku }} · {{ nombre }}{% if nota %} — {{ nota }}{% endif %}</li>{% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+
+  {% if revision.cambios or revision.acciones %}
   <div class="cc-card">
     <table>
       <thead><tr><th style="width:28%">Producto</th><th style="width:12%">Dato</th><th>Antes → Después</th></tr></thead>
@@ -41,7 +81,7 @@
   </div>
   <form method="post" action="{% url 'catalogo:completar_confirmar' %}" class="cc-barra">{% csrf_token %}
     <input type="hidden" name="firma" value="{{ firma }}">
-    <button type="submit" class="cc-btn">Confirmar y guardar {{ revision.cambios|length }} dato(s)</button>
+    <button type="submit" class="cc-btn">Confirmar y guardar{% if revision.acciones %} (categorías y {{ productos_afectados }} productos){% else %} {{ revision.cambios|length }} dato(s){% endif %}</button>
     <a href="{% url 'catalogo:completar' %}" style="color:#6e6e73">Cancelar, no guardar nada</a>
   </form>
   {% else %}

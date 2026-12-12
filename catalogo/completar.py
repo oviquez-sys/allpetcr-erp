@@ -37,7 +37,23 @@ cliente no encuentra el producto. Para borrar de verdad está el admin.
 
 Los cambios quedan en la bitácora de auditoría sin hacer nada especial:
 `catalogo.producto` está en `core.signals.AUDITED`.
+
+RECLASIFICAR CON CATEGORÍAS NUEVAS (12/12/2026)
+-----------------------------------------------
+Oscar mandó «Reclasificacion_productos_AllPet_12-12.xlsx»: hoja
+«Reclasificación» (SKU, Categoría actual, Categoría nueva, Mascota actual,
+Mascota nueva, Nota) y hoja «Categorías nuevas» (crear categoría principal,
+crear subcategoría, cambiar nombre «A» → «B»). El mismo «subir → revisar →
+confirmar» lo acepta:
+- Se prefieren las columnas «… nueva»; «(se queda)» = no tocar la categoría.
+- Una fila con la mascota «¿?» NO se toca entera (la revisa una persona): sale
+  en la vista previa como «para revisar».
+- Las categorías se crean y se renombran ANTES de mover productos, en la
+  misma confirmación. Un producto puede ir a una categoría que todavía no
+  existe si la hoja la crea (viaja como `categoria_ruta` y se resuelve al
+  aplicar), o al nombre nuevo de una que se renombra.
 """
+import re
 import unicodedata
 from dataclasses import dataclass, field
 from io import BytesIO
@@ -169,10 +185,13 @@ class Cambio:
     despues: str
     categoria_id: int | None = None  # solo para campo == "categoria"
     producto: object = None  # para mostrar la foto; no viaja en la firma
+    # Categoría que la hoja «Categorías nuevas» crea en esta misma carga: no
+    # tiene id todavía; se busca por nombre al aplicar (12/12/2026).
+    categoria_ruta: str = ""
 
     def a_dict(self):
         return {"sku": self.sku, "campo": self.campo, "despues": self.despues,
-                "categoria_id": self.categoria_id}
+                "categoria_id": self.categoria_id, "categoria_ruta": self.categoria_ruta}
 
 
 @dataclass
@@ -180,6 +199,17 @@ class Revision:
     cambios: list = field(default_factory=list)
     errores: list = field(default_factory=list)  # (fila, sku, mensaje)
     sin_cambio: int = 0
+    # 12/12/2026: hoja «Categorías nuevas» y filas que se dejan para revisar.
+    acciones: list = field(default_factory=list)       # dicts, ver `_leer_acciones`
+    para_revisar: list = field(default_factory=list)   # (fila, sku, nombre, nota)
+
+    def por_categoria(self):
+        """[(categoría destino, cuántos productos)] para el resumen."""
+        from collections import Counter
+        return Counter(c.despues for c in self.cambios if c.campo == "categoria").most_common()
+
+    def cuantos(self, campo):
+        return sum(1 for c in self.cambios if c.campo == campo)
 
 
 def proponer(producto, *, mascota="", categoria=None, descripcion="") -> list[Cambio]:
@@ -217,8 +247,9 @@ def aplicar(empresa, cambios: list[dict]) -> int:
             if c["campo"] == "mascota" and c["despues"] in MASCOTAS:
                 producto.mascota = c["despues"]
                 campos.append("mascota")
-            elif c["campo"] == "categoria" and c.get("categoria_id"):
-                cat = Categoria.objects.filter(pk=c["categoria_id"]).first()
+            elif c["campo"] == "categoria" and (c.get("categoria_id") or c.get("categoria_ruta")):
+                cat = (Categoria.objects.filter(pk=c["categoria_id"]).first() if c.get("categoria_id")
+                       else buscar_categoria(c["categoria_ruta"]))
                 if cat is not None:
                     producto.categoria = cat
                     campos.append("categoria")
@@ -299,6 +330,120 @@ def _texto_celda(valor) -> str:
     return str(valor).strip()
 
 
+HOJA_CATEGORIAS = "Categorías nuevas"
+NO_TOCAR = ("(se queda)", "(vacia)", "(vacía)", "-")
+_RENOMBRE = re.compile(r"[«\"']?\s*(.+?)\s*[»\"']?\s*(?:→|->|=>)\s*[«\"']?\s*(.+?)\s*[»\"']?\s*$")
+
+
+def _leer_acciones(wb, rev):
+    """Hoja «Categorías nuevas»: [{accion, padre, nombre, nuevo, estado}].
+    estado: «crear» / «renombrar» (se hace), «ya existe» / «ya hecho» (no hay
+    nada que hacer) o «error» (se avisa y no se hace)."""
+    hoja = next((n for n in wb.sheetnames if _plano(n) == _plano(HOJA_CATEGORIAS)), None)
+    if hoja is None:
+        return
+    existentes = {_plano(c.nombre): c for c in Categoria.objects.select_related("padre")}
+    nuevas = set()
+    filas = wb[hoja].iter_rows(values_only=True)
+    next(filas, None)
+    for n, fila in enumerate(filas, start=2):
+        fila = list(fila) + [None] * 3
+        accion, donde, nombre = (_texto_celda(fila[0]), _texto_celda(fila[1]), _texto_celda(fila[2]))
+        if not accion or not nombre:
+            continue
+        a = _plano(accion)
+        padre = None if _plano(donde) in ("(principal)", "principal", "") else donde
+        if "nombre" in a:
+            m = _RENOMBRE.match(nombre.strip())
+            if not m:
+                rev.errores.append((n, "", f"Categorías nuevas: no entendí el cambio de nombre «{nombre}»."))
+                continue
+            viejo, nuevo = m.group(1).strip("«»\"' "), m.group(2).strip("«»\"' ")
+            d = {"accion": "renombrar", "padre": padre, "nombre": viejo, "nuevo": nuevo}
+            cat = existentes.get(_plano(viejo))
+            if cat is None and _plano(nuevo) in existentes:
+                d["estado"] = "ya hecho"
+            elif cat is None:
+                d["estado"] = "error"
+                rev.errores.append((n, "", f"Categorías nuevas: no existe «{viejo}» para cambiarle el nombre."))
+            elif _plano(nuevo) in existentes:
+                d["estado"] = "error"
+                rev.errores.append((n, "", f"Categorías nuevas: ya existe otra categoría «{nuevo}»."))
+            elif padre and (cat.padre is None or _plano(cat.padre.nombre) != _plano(padre)):
+                d["estado"] = "error"
+                rev.errores.append((n, "", f"Categorías nuevas: «{viejo}» no está dentro de «{padre}»."))
+            else:
+                d["estado"] = "renombrar"
+            rev.acciones.append(d)
+            continue
+        d = {"accion": "crear", "padre": padre, "nombre": nombre, "nuevo": ""}
+        cat = existentes.get(_plano(nombre))
+        if cat is not None:
+            mismo_padre = (cat.padre is None and padre is None) or (
+                cat.padre is not None and padre and _plano(cat.padre.nombre) == _plano(padre))
+            d["estado"] = "ya existe" if mismo_padre else "error"
+            if not mismo_padre:
+                rev.errores.append((n, "", f"Categorías nuevas: ya existe «{nombre}» en otra rama; los nombres no se repiten."))
+        elif padre and _plano(padre) not in existentes and _plano(padre) not in nuevas:
+            d["estado"] = "error"
+            rev.errores.append((n, "", f"Categorías nuevas: no existe la categoría principal «{padre}»."))
+        else:
+            d["estado"] = "crear"
+            nuevas.add(_plano(nombre))
+        rev.acciones.append(d)
+
+
+def _categoria_planeada(texto, acciones):
+    """Para una «Categoría nueva» que todavía no existe: (categoria_id,
+    etiqueta, ruta) si la hoja «Categorías nuevas» la crea o la renombra; si
+    no, None."""
+    partes = [p.strip() for p in str(texto or "").replace(">", "›").split("›") if p.strip()]
+    if not partes:
+        return None
+    hoja = _plano(partes[-1])
+    padre = _plano(partes[-2]) if len(partes) > 1 else None
+    for a in acciones:
+        if a["estado"] not in ("crear", "renombrar"):
+            continue
+        if a["accion"] == "crear" and _plano(a["nombre"]) == hoja and padre == (_plano(a["padre"]) if a["padre"] else None):
+            etiqueta = f"{a['padre']}{SEPARADOR}{a['nombre']}" if a["padre"] else a["nombre"]
+            return None, etiqueta, etiqueta
+        if a["accion"] == "renombrar" and hoja in (_plano(a["nombre"]), _plano(a["nuevo"])):
+            cat = buscar_categoria(a["nombre"])
+            if cat is not None:
+                etiqueta = f"{cat.padre.nombre}{SEPARADOR}{a['nuevo']}" if cat.padre_id else a["nuevo"]
+                return cat.id, etiqueta, ""
+    return None
+
+
+@transaction.atomic
+def aplicar_categorias(acciones) -> dict:
+    """Crea y renombra categorías de la hoja «Categorías nuevas» (antes de
+    mover productos). Vuelve a validar: solo hace lo que sigue siendo válido."""
+    from django.db.models import Max
+
+    hecho = {"creadas": 0, "renombradas": 0}
+    for a in acciones or []:
+        if a.get("estado") == "renombrar":
+            cat = buscar_categoria(a["nombre"])
+            if cat is not None and buscar_categoria(a["nuevo"]) is None:
+                cat.nombre = a["nuevo"][:80]
+                cat.save(update_fields=["nombre"])
+                hecho["renombradas"] += 1
+        elif a.get("estado") == "crear" and buscar_categoria(a["nombre"]) is None:
+            padre = buscar_categoria(a["padre"]) if a["padre"] else None
+            if a["padre"] and padre is None:
+                continue
+            if padre is not None:
+                # Pegada a su madre en los menús, igual que al crear desde Recibir mercadería.
+                orden = padre.orden + 1
+            else:
+                orden = (Categoria.objects.filter(padre__isnull=True).aggregate(m=Max("orden"))["m"] or 0) + 10
+            Categoria.objects.create(nombre=a["nombre"][:80], padre=padre, orden=min(orden, 32767))
+            hecho["creadas"] += 1
+    return hecho
+
+
 def revisar_excel(empresa, archivo) -> Revision:
     """Lee el Excel subido y arma la lista de cambios, SIN aplicar nada."""
     from openpyxl import load_workbook
@@ -309,7 +454,17 @@ def revisar_excel(empresa, archivo) -> Revision:
     except Exception:  # noqa: BLE001 — cualquier archivo que no sea xlsx válido
         rev.errores.append((None, "", "El archivo no se pudo abrir como Excel (.xlsx)."))
         return rev
-    ws = wb[HOJA_PRODUCTOS] if HOJA_PRODUCTOS in wb.sheetnames else wb.worksheets[0]
+    _leer_acciones(wb, rev)
+    # La hoja de productos: «Productos» (el Excel que baja esta pantalla) o la
+    # primera que traiga una columna de código (12/12/2026: «Reclasificación»).
+    ws = wb[HOJA_PRODUCTOS] if HOJA_PRODUCTOS in wb.sheetnames else None
+    if ws is None:
+        for hoja in wb.worksheets:
+            cabeza = [_plano(v) for v in (next(hoja.iter_rows(max_row=1, values_only=True), None) or [])]
+            if any(c in cabeza for c in ("codigo (sku)", "sku", "codigo")):
+                ws = hoja
+                break
+        ws = ws or wb.worksheets[0]
     filas = ws.iter_rows(values_only=True)
     encabezado = [_plano(v) for v in (next(filas, None) or [])]
 
@@ -320,7 +475,11 @@ def revisar_excel(empresa, archivo) -> Revision:
         return None
 
     i_sku = col("Código (SKU)", "SKU", "Código", "Codigo")
-    i_m, i_c, i_d = col("Mascota"), col("Categoría", "Categoria"), col("Descripción", "Descripcion")
+    # «… nueva» primero: en la hoja de reclasificación también vienen las actuales.
+    i_m = col("Mascota nueva", "Mascota")
+    i_c = col("Categoría nueva", "Categoria nueva", "Categoría", "Categoria")
+    i_d = col("Descripción", "Descripcion")
+    i_nota, i_nom = col("Nota"), col("Producto", "Nombre")
     if i_sku is None:
         rev.errores.append((1, "", "No encontré la columna del código (SKU). Usá el Excel que descarga esta pantalla."))
         return rev
@@ -343,18 +502,38 @@ def revisar_excel(empresa, archivo) -> Revision:
             rev.errores.append((n, sku, "Ese código no existe en el ERP."))
             continue
 
+        # «¿?» en la mascota: esa fila la revisa una persona; no se toca nada de ella.
+        if "?" in celda(i_m):
+            rev.para_revisar.append((n, sku, producto.nombre, celda(i_nota)))
+            continue
         mascota = ""
-        if celda(i_m):
+        if celda(i_m) and _plano(celda(i_m)) not in NO_TOCAR:
             mascota = normalizar_mascota(celda(i_m)) or ""
             if not mascota:
                 rev.errores.append((n, sku, f"Mascota «{celda(i_m)}» no válida. Opciones: {', '.join(MASCOTAS)}."))
         categoria = None
-        if celda(i_c):
+        planeada = None
+        if celda(i_c) and _plano(celda(i_c)) not in NO_TOCAR:
             categoria = buscar_categoria(celda(i_c))
             if categoria is None:
-                rev.errores.append((n, sku, f"Categoría «{celda(i_c)}» no existe. Copiala de la hoja «{HOJA_OPCIONES}»."))
+                planeada = _categoria_planeada(celda(i_c), rev.acciones)
+                if planeada is None:
+                    rev.errores.append((n, sku, f"Categoría «{celda(i_c)}» no existe. Copiala de la hoja «{HOJA_OPCIONES}»."))
 
         cambios = proponer(producto, mascota=mascota, categoria=categoria, descripcion=celda(i_d))
+        # Si la categoría destino se renombra en esta misma carga, se muestra
+        # con el nombre que va a quedar.
+        for c in cambios:
+            if c.campo == "categoria" and categoria is not None:
+                for a in rev.acciones:
+                    if a["estado"] == "renombrar" and _plano(a["nombre"]) == _plano(categoria.nombre):
+                        c.despues = (f"{categoria.padre.nombre}{SEPARADOR}{a['nuevo']}"
+                                     if categoria.padre_id else a["nuevo"])
+        if planeada is not None:
+            cat_id, etiqueta, ruta = planeada
+            if cat_id != producto.categoria_id:
+                cambios.append(Cambio(producto.sku, producto.nombre, "categoria", etiqueta_categoria(producto.categoria),
+                                      etiqueta, categoria_id=cat_id, producto=producto, categoria_ruta=ruta))
         if cambios:
             rev.cambios.extend(cambios)
         else:

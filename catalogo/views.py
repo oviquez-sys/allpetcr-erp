@@ -186,11 +186,17 @@ def completar_subir(request):
         messages.error(request, "Elegí el archivo de Excel antes de subirlo.")
         return redirect("catalogo:completar")
     revision = completar.revisar_excel(empresa_actual(request), archivo)
-    firma = signing.dumps([c.a_dict() for c in revision.cambios], salt=_SAL_FIRMA, compress=True)
+    # Desde el 12/12/2026 viajan también las categorías a crear o renombrar
+    # (hoja «Categorías nuevas»): se aplican primero, en la misma confirmación.
+    firma = signing.dumps({"cambios": [c.a_dict() for c in revision.cambios],
+                           "acciones": [a for a in revision.acciones if a["estado"] in ("crear", "renombrar")]},
+                          salt=_SAL_FIRMA, compress=True)
     return render(request, "catalogo/completar_revision.html", {
         "revision": revision,
         "firma": firma,
         "productos_afectados": len({c.sku for c in revision.cambios}),
+        "cambia_categoria": revision.cuantos("categoria"),
+        "cambia_mascota": revision.cuantos("mascota"),
         "etiqueta_campo": completar.ETIQUETA_CAMPO,
     })
 
@@ -207,8 +213,20 @@ def completar_confirmar(request):
     except signing.BadSignature:
         messages.error(request, "No se pudo leer la vista previa. Subí el Excel de nuevo.")
         return redirect("catalogo:completar")
-    tocados = completar.aplicar(empresa_actual(request), cambios)
-    messages.success(request, f"Listo: se actualizaron {tocados} producto(s) desde el Excel.")
+    acciones = []
+    if isinstance(cambios, dict):          # firma desde el 12/12/2026
+        cambios, acciones = cambios.get("cambios") or [], cambios.get("acciones") or []
+    from django.db import transaction
+    with transaction.atomic():
+        hecho = completar.aplicar_categorias(acciones)
+        tocados = completar.aplicar(empresa_actual(request), cambios)
+    extra = []
+    if hecho["creadas"]:
+        extra.append(f"{hecho['creadas']} categoría(s) nueva(s)")
+    if hecho["renombradas"]:
+        extra.append(f"{hecho['renombradas']} con nombre nuevo")
+    messages.success(request, f"Listo: se actualizaron {tocados} producto(s) desde el Excel"
+                              + (f" y {' y '.join(extra)}." if extra else "."))
     return redirect("catalogo:completar")
 
 
