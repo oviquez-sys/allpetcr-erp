@@ -16,7 +16,7 @@ from catalogo.codigos import aplicar_conversion, plan_de_conversion
 from catalogo.consultas import productos_visibles
 from catalogo.models import Categoria, Producto
 from core.imagenes import completar_foto, datos_foto
-from core.roles import CAJERO, GERENTE, rol_requerido
+from core.roles import CAJERO, GERENTE, es_gerente, rol_requerido
 from core.tenancy import empresa_actual
 
 from . import agotados as ag
@@ -245,6 +245,7 @@ def etiquetas(request):
 
     return render(request, "inventario/etiquetas.html", {
         "productos": productos,
+        "puede_cambiar_precio": es_gerente(request.user),
         "tope": TOPE_TARJETAS,
         "sin_codigo": sum(1 for p in productos if not p["codigo_barras"]),
     })
@@ -274,6 +275,41 @@ def marcar_etiqueta(request, producto_id):
         "ok": True,
         "impresa": impresa,
         "en": producto.etiqueta_impresa_en.isoformat() if producto.etiqueta_impresa_en else None,
+    })
+
+
+@rol_requerido(GERENTE)
+@require_POST
+def etiqueta_precio(request, producto_id):
+    """Cambiar el precio desde Etiquetas (15/12/2026, Oscar: «que también pueda
+    cambiarle el precio, de la forma más simple posible»).
+
+    Pasa por `cambiar_precio`, así queda en el historial de precios como
+    cualquier otro cambio. Y la etiqueta vuelve a «pendiente»: la que está
+    pegada en el producto tiene el precio viejo. Solo el gerente: el cajero
+    imprime etiquetas pero no decide precios. Precio con IVA, en colones
+    enteros (es el que se ve en la etiqueta).
+    """
+    producto = get_object_or_404(
+        productos_visibles(empresa_actual(request), incluir_agotados=True), pk=producto_id,
+    )
+    texto = "".join(ch for ch in request.POST.get("precio", "") if ch.isdigit())
+    if not texto or int(texto) <= 0:
+        return JsonResponse({"ok": False, "error": "Escribí el precio nuevo en colones, por ejemplo 1590."}, status=400)
+    from catalogo.services import cambiar_precio
+    try:
+        with transaction.atomic():
+            producto = cambiar_precio(producto=producto, nuevo_precio=int(texto), usuario=request.user,
+                                      motivo="Desde Etiquetas")
+            producto.etiqueta_impresa_en = None
+            producto.save(update_fields=["etiqueta_impresa_en"])
+    except ValidationError as e:
+        return JsonResponse({"ok": False, "error": " ".join(e.messages)}, status=400)
+    margen = producto.margen_pct
+    return JsonResponse({
+        "ok": True,
+        "precio": float(producto.precio_venta),
+        "margen": float(margen) if margen is not None else None,
     })
 
 

@@ -77,6 +77,20 @@ main{flex:1;display:flex;padding:14px 22px 20px;overflow:hidden}
 .pcard .cod.falta{color:var(--red)}
 .linea{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .pcard .p{font-size:22px;font-weight:800;color:var(--brand);letter-spacing:-.02em}
+/* Precio que se toca para cambiarlo (15/12/2026). Parece texto, no botón:
+   lo importante sigue siendo leer el precio. */
+.pcard button.p.editable{border:0;background:transparent;padding:2px 6px;margin-left:-6px;border-radius:8px;cursor:pointer;font-family:inherit}
+.pcard button.p.editable small{font-size:13px;opacity:.45}
+.pcard button.p.editable:hover{background:#eef4ff}
+.pcard button.p.editable:hover small{opacity:1}
+.pcard .precio-ed{display:flex;align-items:center;gap:4px}
+.pcard .precio-ed span{font-size:20px;font-weight:800;color:var(--brand)}
+.pcard .precio-ed{flex:1;min-width:0}
+.pcard .linea:has(.precio-ed) .st{display:none}
+.pcard .precio-ed input{width:0;flex:1;min-width:60px;font-size:20px;font-weight:800;color:var(--brand);padding:3px 6px;border:2px solid var(--brand);border-radius:8px}
+.pcard .precio-ed button{border:0;border-radius:8px;padding:6px 9px;cursor:pointer;font-weight:700}
+.pcard .precio-ed .ok{background:var(--brand);color:#fff}
+.pcard .precio-ed .no{background:#eee;color:#444}
 .pcard .st{font-size:13px;color:var(--ink2);white-space:nowrap}
 .pcard .st b{color:var(--ink)}
 .pcard .st.cero b{color:var(--red)}
@@ -162,6 +176,8 @@ const TOPE = {{ tope }};
 // de aquí es comodidad; el de allá es la garantía.
 const TOPE_COPIAS = 50;
 const CSRF = '{{ csrf_token }}';
+// Cambiar el precio desde acá (15/12/2026): solo el gerente.
+const PUEDE_PRECIO = {{ puede_cambiar_precio|yesno:"true,false" }};
 let marcado = null;   // id resaltado por el último escaneo
 // true solo si `marcado` vino de un código de barras/SKU exacto (una pistola
 // de verdad no escribe nombres). Si vino de escribir un nombre y darle Enter
@@ -251,7 +267,9 @@ function tarjeta(p){
       ${meta ? `<div class="meta">${meta}</div>` : ''}
       ${codigo}
       <div class="linea">
-        <span class="p">${fmt(p.precio_venta)}</span>
+        ${PUEDE_PRECIO
+          ? `<button type="button" class="p editable" id="pr-${p.id}" onclick="editarPrecio(${p.id})" title="Cambiar el precio">${fmt(p.precio_venta)} <small>✏️</small></button>`
+          : `<span class="p">${fmt(p.precio_venta)}</span>`}
         <span class="st${cero}">Sistema: <b>${p.stock_actual}</b></span>
       </div>
       ${etq}
@@ -367,6 +385,54 @@ async function imprimir(id){
     toast('⛔ No se pudo conectar con el ERP.', true);
   }
   boton.disabled = false; boton.textContent = '🏷️ Imprimir';
+}
+
+// Cambiar el precio (15/12/2026). Se toca el precio, se escribe el nuevo y
+// Enter. Después la etiqueta queda pendiente (la pegada tiene el precio viejo)
+// y el cursor va al botón Imprimir: otro Enter y sale la etiqueta nueva.
+function editarPrecio(id){
+  const b = document.getElementById('pr-' + id);
+  if (!b) return;
+  const p = porId[id];
+  const caja = document.createElement('span');
+  caja.className = 'precio-ed';
+  caja.innerHTML = `<span>₡</span><input inputmode="numeric" aria-label="Precio nuevo con IVA" value="${Math.round(p.precio_venta)}">
+    <button type="button" class="ok" title="Guardar (Enter)">✓</button><button type="button" class="no" title="Cancelar (Esc)">✕</button>`;
+  b.replaceWith(caja);
+  const inp = caja.querySelector('input');
+  inp.focus(); inp.select();
+  const cancelar = () => pintarGrid();
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter'){ e.preventDefault(); guardarPrecio(id, inp.value); }
+    else if (e.key === 'Escape'){ e.preventDefault(); cancelar(); }
+  });
+  caja.querySelector('.ok').addEventListener('click', () => guardarPrecio(id, inp.value));
+  caja.querySelector('.no').addEventListener('click', cancelar);
+}
+
+async function guardarPrecio(id, texto){
+  const p = porId[id];
+  const nuevo = parseInt(String(texto).replace(/\D/g, ''), 10);
+  if (!nuevo){ toast('Escribí el precio nuevo, por ejemplo 1590.', true); return; }
+  if (nuevo === Math.round(p.precio_venta)){ pintarGrid(); return; }
+  try {
+    const cuerpo = new FormData();
+    cuerpo.append('precio', nuevo);
+    const r = await fetch(`/inventario/etiquetas/${id}/precio/`, {
+      method: 'POST', headers: {'X-CSRFToken': CSRF}, body: cuerpo
+    });
+    const d = await r.json().catch(() => ({ok: false, error: `El ERP respondió con un error (${r.status}). El precio NO se cambió.`}));
+    if (!d.ok){ toast('⛔ ' + d.error, true); return; }
+    p.precio_venta = d.precio;
+    p.etiqueta_impresa_en = null;
+    pintarGrid();
+    const margen = d.margen === null ? '' : ` · ganás ${Math.round(d.margen)} %`;
+    if (d.margen !== null && d.margen < 0) toast(`⚠️ ${p.nombre}: ${fmt(d.precio)} queda POR DEBAJO de lo que cuesta reponerlo.`, true);
+    else toast(`✓ Precio nuevo ${fmt(d.precio)}${margen}. Imprimí la etiqueta nueva.`);
+    document.getElementById('b-' + id)?.focus();
+  } catch(e){
+    toast('⛔ No se pudo conectar con el ERP. El precio NO se cambió.', true);
+  }
 }
 
 // Actualiza `productos` (y por lo tanto `porId`) en memoria y repinta solo lo

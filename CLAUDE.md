@@ -1060,6 +1060,19 @@ ser la barra `#cliBuscar` con resultados (`#cliLista`; flechas, Enter, Esc, ✕)
   repinte cuando otro código hace `selCli.value = …`. No quitar eso.
 - Pruebas: `ventas/test_buscar_cliente.py`.
 
+## Cambiar el precio desde Etiquetas (15/12/2026)
+
+Oscar: en la pantalla de reimprimir etiquetas, poder cambiar el precio «de la
+forma más simple posible». En `inventario:etiquetas`, el gerente toca el precio
+de la tarjeta (✏️), escribe el nuevo (con IVA, colones enteros) y Enter.
+- POST `inventario:etiqueta_precio` (solo GERENTE) → `catalogo.services.cambiar_precio`
+  (queda en el historial, motivo «Desde Etiquetas») y la etiqueta vuelve a
+  PENDIENTE (la pegada tiene el precio viejo). Responde el margen
+  (`margen_pct`, costo de decisión); si es negativo, aviso rojo.
+- Después el foco va al botón Imprimir: otro Enter saca la etiqueta nueva.
+- El cajero ve el precio como texto (`PUEDE_PRECIO = false`).
+- Pruebas: `inventario/test_etiqueta_precio.py`.
+
 ## Colores disponibles de un producto (11/12/2026)
 
 `Producto.colores` (texto, opcional; migración catalogo 0019) y
