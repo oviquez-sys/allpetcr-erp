@@ -1044,6 +1044,22 @@ ANTES de guardar. Se hace por la pantalla de siempre, `catalogo:completar`
 - Una categoría destino que ni existe ni se crea en la hoja = error de fila.
 - Pruebas: `catalogo/test_reclasificar.py`.
 
+## Buscador de cliente en la caja (15/12/2026)
+
+Oscar: en Vender, «una barra de búsqueda por nombre, teléfono o cualquier otro
+dato que tenga registrado el sistema del cliente». La lista desplegable pasó a
+ser la barra `#cliBuscar` con resultados (`#cliLista`; flechas, Enter, Esc, ✕).
+- `ventas.views.pos` manda en `datos-clientes` también `telefono`,
+  `identificacion` y `mascotas` (nombres, de `manada.Mascota`).
+- Busca en el navegador, palabra por palabra y sin tildes, en nombre, correo y
+  mascotas; lo que es solo dígitos (≥ 3) se busca en teléfono y cédula sin
+  guiones ni espacios. Un cliente creado en esa pestaña se busca por nombre.
+- **El `<select id="cliente">` sigue existiendo, escondido**, y es la fuente de
+  verdad (cobro, ventas en espera, casilla dorada, campaña). Su propiedad
+  `value` está interceptada (`Object.defineProperty`) para que la barra se
+  repinte cuando otro código hace `selCli.value = …`. No quitar eso.
+- Pruebas: `ventas/test_buscar_cliente.py`.
+
 ## Colores disponibles de un producto (11/12/2026)
 
 `Producto.colores` (texto, opcional; migración catalogo 0019) y

@@ -263,6 +263,19 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.35)}
 #ultima .bts button,#ultima .bts a{font-size:13px;padding:7px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--brand);cursor:pointer}
 .cli-fila{display:flex;gap:8px;margin-bottom:10px}
 .cli-fila #cliente{margin-bottom:0;flex:1}
+/* Buscador de cliente (15/12/2026). Reemplaza a la lista desplegable, que con
+   cientos de clientes obligaba a bajar letra por letra. */
+.cli-busca{position:relative;flex:1;min-width:0}
+.cli-busca input{width:100%;box-sizing:border-box;padding:10px 36px 10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14.5px;background:#fbfbfd}
+.cli-busca input.elegido{background:#eef4ff;border-color:#b9cdf3;font-weight:600;color:var(--brand)}
+.cli-busca #cliQuitar{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--ink2);font-size:15px;padding:6px 8px;cursor:pointer}
+#cliLista{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);margin:0;padding:4px;list-style:none;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgba(0,0,0,.12);max-height:340px;overflow:auto}
+#cliLista li{padding:8px 10px;border-radius:8px;cursor:pointer;line-height:1.3}
+#cliLista li.act,#cliLista li:hover{background:#eef4ff}
+#cliLista .n{font-weight:600;font-size:14px}
+#cliLista .d{font-size:12.5px;color:var(--ink2)}
+#cliLista .vacio{color:var(--ink2);cursor:default;font-size:13.5px}
+#cliLista .vacio:hover{background:transparent}
 .cli-fila button{padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#fff;color:var(--brand);font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
 /* Cupón de la manada (13/10/2026). Dorado de la marca: se distingue a simple
    vista de un descuento manual, que es del cajero y no del cliente. */
@@ -437,7 +450,18 @@ dialog.dlg.ancho{max-width:640px}
     </div>
     <div class="cli-cupon">
       <div class="cli-fila">
-        <select id="cliente"><option value="">Cliente: Consumidor final</option></select>
+        <div class="cli-busca" id="cliBusca">
+          <input id="cliBuscar" type="text" autocomplete="off" spellcheck="false"
+                 placeholder="🔍 Cliente: nombre, teléfono, cédula, correo o mascota"
+                 aria-label="Buscar cliente por nombre, teléfono, cédula, correo o mascota"
+                 role="combobox" aria-expanded="false" aria-controls="cliLista">
+          <button type="button" id="cliQuitar" hidden title="Quitar el cliente (Consumidor final)">✕</button>
+          <ul id="cliLista" role="listbox" hidden></ul>
+        </div>
+        {% comment %}El selector sigue existiendo, escondido: toda la caja (cobro,
+        ventas en espera, casilla dorada, campaña) lee y escribe su valor. El
+        buscador solo lo maneja.{% endcomment %}
+        <select id="cliente" hidden aria-hidden="true" tabindex="-1"><option value="">Cliente: Consumidor final</option></select>
         <button type="button" id="btnCliNuevo" title="Registrar un cliente nuevo">＋ Cliente</button>
       </div>
       <div>
@@ -733,6 +757,115 @@ clientes.forEach(c => {
   o.textContent = `${c.nombre} — disponible ${fmt(c.disponible)}`;
   selCli.appendChild(o);
 });
+
+/* Buscador de cliente (15/12/2026, pedido de Oscar). El <select id="cliente">
+   sigue siendo LA fuente de verdad (lo leen el cobro, las ventas en espera, la
+   casilla dorada, la campaña…); esto solo lo maneja. Busca palabra por palabra,
+   sin tildes, en nombre, correo, mascotas y, por dígitos, en teléfono y cédula
+   («8888 12», «88881234» y «8888-1234» encuentran lo mismo). */
+const cliBuscar = document.getElementById('cliBuscar');
+const cliLista = document.getElementById('cliLista');
+const cliQuitar = document.getElementById('cliQuitar');
+const cliPorId = Object.fromEntries(clientes.map(c => [String(c.id), c]));
+const sinTildes = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const soloDigitos = t => String(t || '').replace(/\D/g, '');
+function cliDatos(o){
+  // Un cliente creado en esta pestaña (＋ Cliente, 🐾 Unir, la casilla) solo
+  // está como <option>: se busca por su nombre.
+  return cliPorId[o.value] || {id: o.value, nombre: o.textContent.split(' — ')[0]};
+}
+function cliCoincide(c, palabras){
+  const texto = sinTildes([c.nombre, c.email, (c.mascotas || []).join(' ')].join(' '));
+  const numeros = soloDigitos(c.telefono) + ' ' + soloDigitos(c.identificacion);
+  return palabras.every(p => {
+    const d = soloDigitos(p);
+    if (d.length >= 3 && d.length === p.replace(/[\s-]/g, '').length) return numeros.includes(d);
+    return texto.includes(p);
+  });
+}
+let cliActivo = -1, cliResultados = [];
+function cliBuscarAhora(){
+  const q = sinTildes(cliBuscar.value).trim();
+  cliActivo = -1;
+  if (!q){ cliResultados = []; cliCerrar(); return; }
+  // Un teléfono escrito con espacios («8888 1234») es UNA palabra para buscar.
+  const palabras = /^[\d\s-]+$/.test(q) ? [q.replace(/[\s-]/g, '')] : q.split(/\s+/);
+  cliResultados = [...selCli.options].filter(o => o.value).map(cliDatos)
+    .filter(c => cliCoincide(c, palabras)).slice(0, 12);
+  cliPintarLista();
+}
+function cliDetalle(c){
+  const partes = [];
+  if (c.telefono) partes.push('📱 ' + c.telefono);
+  if (c.identificacion) partes.push('🪪 ' + c.identificacion);
+  if (c.email) partes.push(c.email);
+  if (c.mascotas && c.mascotas.length) partes.push('🐾 ' + c.mascotas.join(', '));
+  if (c.limite_credito > 0) partes.push('Crédito disponible ' + fmt(c.disponible));
+  return partes.join(' · ');
+}
+function cliPintarLista(){
+  cliLista.innerHTML = cliResultados.length
+    ? cliResultados.map((c, i) => `<li role="option" data-i="${i}" class="${i === cliActivo ? 'act' : ''}">
+        <div class="n">${esc(c.nombre)}</div><div class="d">${esc(cliDetalle(c))}</div></li>`).join('')
+    : '<li class="vacio">No encontré ningún cliente con eso. Usá «＋ Cliente» para registrarlo.</li>';
+  cliLista.hidden = false;
+  cliBuscar.setAttribute('aria-expanded', 'true');
+}
+function cliCerrar(){ cliLista.hidden = true; cliBuscar.setAttribute('aria-expanded', 'false'); }
+function cliElegir(c){
+  selCli.value = c ? c.id : '';
+  selCli.dispatchEvent(new Event('change'));
+  cliCerrar();
+}
+// Lo que muestra la barra cuando NO se está escribiendo: el cliente elegido.
+function cliPintar(){
+  const o = selCli.options[selCli.selectedIndex];
+  const hay = !!(o && o.value);
+  cliBuscar.value = hay ? cliDatos(o).nombre : '';
+  cliBuscar.classList.toggle('elegido', hay);
+  cliQuitar.hidden = !hay;
+}
+// Otras partes de la caja cambian el cliente con `selCli.value = …` sin avisar
+// (la casilla dorada, retomar una venta en espera, limpiar al cobrar). Se
+// intercepta el valor para que la barra siempre muestre lo que de verdad hay.
+{
+  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  Object.defineProperty(selCli, 'value', {
+    get(){ return desc.get.call(this); },
+    set(v){ desc.set.call(this, v); cliPintar(); },
+  });
+}
+cliBuscar.addEventListener('focus', () => { if (cliBuscar.classList.contains('elegido')) cliBuscar.select(); });
+cliBuscar.addEventListener('input', () => { cliBuscar.classList.remove('elegido'); cliBuscarAhora(); });
+cliBuscar.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){
+    if (cliLista.hidden || !cliResultados.length) return;
+    e.preventDefault();
+    cliActivo = (cliActivo + (e.key === 'ArrowDown' ? 1 : -1) + cliResultados.length) % cliResultados.length;
+    cliPintarLista();
+    cliLista.querySelector('.act')?.scrollIntoView({block: 'nearest'});
+  } else if (e.key === 'Enter'){
+    if (!cliLista.hidden && cliResultados.length){
+      e.preventDefault();
+      cliElegir(cliResultados[cliActivo >= 0 ? cliActivo : 0]);
+    }
+  } else if (e.key === 'Escape'){
+    cliCerrar(); cliPintar(); cliBuscar.blur();
+  }
+});
+cliBuscar.addEventListener('blur', () => setTimeout(() => {
+  if (document.activeElement !== cliBuscar){ cliCerrar(); cliPintar(); }
+}, 150));
+// mousedown y no click: el click llega después del blur y la lista ya se cerró.
+cliLista.addEventListener('mousedown', e => {
+  const li = e.target.closest('li[data-i]');
+  if (!li) return;
+  e.preventDefault();
+  cliElegir(cliResultados[+li.dataset.i]);
+});
+cliQuitar.addEventListener('click', () => { cliElegir(null); cliBuscar.focus(); });
+selCli.addEventListener('change', cliPintar);
+cliPintar();
 
 // `fmt` lo define static/js/formato.js, cargado en el <head>. Formatea igual
 // que el filtro `crc` del servidor: punto para miles, coma para decimales.

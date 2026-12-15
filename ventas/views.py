@@ -26,6 +26,7 @@ from catalogo.por_kilo import aplica, precio_por_kilo
 from manada import duracion as duracion_alimento
 from manada.duracion import es_saco
 from manada.exclusiones import es_alimento
+from manada.models import Mascota
 from core.imagenes import completar_foto
 from core.pdf import html_a_pdf, logo_data_uri
 from core.roles import CAJERO, GERENTE, es_gerente, rol_requerido
@@ -56,9 +57,16 @@ def pos(request):
     productos = _filas_pos(productos_visibles(empresa), con_tope=es_gerente(request.user))
     clientes = list(
         Cliente.objects.filter(activo=True, empresa=empresa)
-        .values("id", "nombre", "limite_credito", "saldo", "email")
+        .values("id", "nombre", "limite_credito", "saldo", "email", "telefono", "identificacion")
     )
+    # Buscador de cliente de la caja (15/12/2026, Oscar: «una barra de búsqueda
+    # por nombre, teléfono o cualquier otro dato que tenga el sistema»). Las
+    # mascotas van también: «el dueño de Cookie» es como muchos se acuerdan.
+    mascotas = {}
+    for cid, nombre in Mascota.objects.filter(cliente__empresa=empresa).values_list("cliente_id", "nombre"):
+        mascotas.setdefault(cid, []).append(nombre)
     for c in clientes:
+        c["mascotas"] = mascotas.get(c["id"], [])
         # La resta se hace en Decimal (regla de dinero del proyecto) y solo se
         # convierte a float al final, para no arrastrar imprecisión binaria.
         c["disponible"] = float(c["limite_credito"] - c["saldo"])
