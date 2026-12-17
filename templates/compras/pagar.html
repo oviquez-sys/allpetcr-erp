@@ -1,0 +1,108 @@
+{% extends "admin/base_site.html" %}
+
+{% block title %}Pagar a {{ proveedor.nombre }}{% endblock %}
+
+{% block extrahead %}{{ block.super }}<style>
+/* Pagar a un proveedor (16/12/2026). Ver compras/pagos.py. */
+body{background-color:#f5f5f7 !important}
+.pg-wrap{max-width:900px;margin:0 auto}
+.pg-title{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:4px}
+.pg-sub{font-size:14px;color:#6e6e73;margin-bottom:16px;line-height:1.5}
+.pg-card{background:#fff;border-radius:18px;padding:18px 20px;box-shadow:0 1px 3px rgba(0,0,0,.04),0 8px 24px rgba(0,0,0,.05);margin-bottom:14px}
+.pg-debe{font-size:15px;color:#3a3a3c}
+.pg-debe b{display:block;font-size:34px;letter-spacing:-.02em;color:#0B3161}
+.pg-debe.cero b{color:#1c7a36}
+.pg-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:6px}
+.pg-form .ancho{grid-column:1/-1}
+.pg-form label{display:block;font-size:12.5px;color:#6e6e73;margin-bottom:4px}
+.pg-form input,.pg-form select{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d9d9de;border-radius:10px;font-size:15px;background:#fbfbfd}
+.pg-form input.monto{font-size:22px;font-weight:700;color:#0B3161}
+.pg-btn{display:inline-flex;align-items:center;justify-content:center;padding:11px 18px;border:none;border-radius:12px;background:#0B3161;color:#fff !important;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+.pg-btn.sec{background:#fff;color:#0B3161 !important;border:1px solid #0B3161}
+.pg-btn.mini{padding:6px 10px;font-size:13px;border-radius:9px}
+.pg-tabla{width:100%;border-collapse:collapse;font-size:14px}
+.pg-tabla th{text-align:left;font-size:12px;color:#6e6e73;font-weight:600;padding:6px 8px;border-bottom:1px solid #e5e5ea}
+.pg-tabla td{padding:8px;border-bottom:1px solid #f0f0f2;vertical-align:top}
+.pg-tabla .n{text-align:right;white-space:nowrap}
+.pg-tabla tr.anulado td{color:#8e8e93;text-decoration:line-through}
+.pg-tabla tr.anulado td.motivo{text-decoration:none}
+.pg-h{font-size:16px;font-weight:700;margin:0 0 8px}
+.pg-vacio{color:#6e6e73;font-size:14px}
+details.pg-anular summary{cursor:pointer;color:#b5231a;font-size:13px}
+details.pg-anular form{display:flex;gap:6px;margin-top:6px}
+details.pg-anular input{flex:1;padding:6px 8px;border:1px solid #d9d9de;border-radius:8px;font-size:13px}
+@media(max-width:600px){.pg-form{grid-template-columns:1fr}}
+</style>{% endblock %}
+
+{% block content_title %}{% endblock %}
+
+{% block content %}
+<div class="pg-wrap">
+  <div class="pg-title">Pagar a {{ proveedor.nombre }}</div>
+  <div class="pg-sub">Para las facturas que se compraron a crédito. El pago baja lo que se le debe y queda anotado de qué
+    banco salió la plata, para verlo en «¿Cómo vamos?».</div>
+  <p><a class="pg-btn sec mini" href="{% url 'compras:proveedores' %}#prov-{{ proveedor.pk }}">← Proveedores</a></p>
+
+  <div class="pg-card">
+    <div class="pg-debe {% if proveedor.saldo <= 0 %}cero{% endif %}">Según el ERP se le debe
+      <b>₡{{ proveedor.saldo|crc }}</b></div>
+    {% if proveedor.saldo > 0 %}
+    <form method="post" class="pg-form">
+      {% csrf_token %}
+      <div class="ancho"><label for="monto">¿Cuánto se le pagó? (₡)</label>
+        <input class="monto" id="monto" name="monto" inputmode="decimal" required value="{{ proveedor.saldo|floatformat:'0' }}" autocomplete="off"></div>
+      <div><label for="banco">¿De qué banco salió?</label>
+        <select id="banco" name="banco" required><option value="">Elegí el banco…</option>
+          {% for codigo, nombre in bancos %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+        </select></div>
+      <div><label for="fecha">Fecha del pago</label><input type="date" id="fecha" name="fecha" value="{{ hoy }}" max="{{ hoy }}" required></div>
+      <div><label for="referencia">Comprobante de la transferencia (opcional)</label><input id="referencia" name="referencia" maxlength="60"></div>
+      <div><label for="nota">Nota (opcional)</label><input id="nota" name="nota" maxlength="200" placeholder="Ej. facturas 123 y 124"></div>
+      <div class="ancho"><button class="pg-btn" type="submit">Registrar el pago</button></div>
+    </form>
+    {% else %}
+    <p class="pg-vacio">No se le debe nada. Las compras de contado no pasan por aquí: el banco se anota al registrarlas.</p>
+    {% endif %}
+  </div>
+
+  <div class="pg-card">
+    <h3 class="pg-h">Pagos hechos</h3>
+    {% if pagos %}
+    <table class="pg-tabla">
+      <thead><tr><th>Fecha</th><th>Pago</th><th>Banco</th><th class="n">Monto</th><th></th></tr></thead>
+      <tbody>
+      {% for p in pagos %}
+        <tr class="{% if p.estado == 'ANU' %}anulado{% endif %}">
+          <td>{{ p.fecha|date:"d/m/Y" }}</td>
+          <td>{{ p.numero }}{% if p.referencia %}<br><small>Comprobante {{ p.referencia }}</small>{% endif %}{% if p.nota %}<br><small>{{ p.nota }}</small>{% endif %}</td>
+          <td>{{ p.get_banco_display }}</td>
+          <td class="n">₡{{ p.monto|crc }}</td>
+          <td class="motivo">
+            {% if p.estado == 'ANU' %}<small>Anulado: {{ p.motivo_anulacion }}</small>
+            {% else %}
+            <details class="pg-anular"><summary>Anular</summary>
+              <form method="post">{% csrf_token %}<input type="hidden" name="accion" value="anular"><input type="hidden" name="pago" value="{{ p.pk }}">
+                <input name="motivo" required maxlength="200" placeholder="¿Por qué?"><button class="pg-btn mini" type="submit">Anular</button></form>
+            </details>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="pg-vacio">Todavía no hay pagos registrados.</p>{% endif %}
+  </div>
+
+  <div class="pg-card">
+    <h3 class="pg-h">Últimas compras a crédito</h3>
+    {% if creditos %}
+    <table class="pg-tabla">
+      <thead><tr><th>Fecha</th><th>Compra</th><th>Factura</th><th class="n">Total</th></tr></thead>
+      <tbody>{% for c in creditos %}
+        <tr><td>{{ c.creado_en|date:"d/m/Y" }}</td><td>{{ c.numero }}</td><td>{{ c.factura_proveedor|default:"—" }}</td><td class="n">₡{{ c.total_factura|crc }}</td></tr>
+      {% endfor %}</tbody>
+    </table>
+    {% else %}<p class="pg-vacio">No hay compras a crédito.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

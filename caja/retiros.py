@@ -62,7 +62,7 @@ def registrar_retiro(*, sesion, usuario, conteo=None, monto=None, nota="") -> Re
 
 
 @transaction.atomic
-def registrar_deposito(*, retiros, usuario, fecha=None, comprobante="") -> list:
+def registrar_deposito(*, retiros, usuario, fecha=None, comprobante="", banco="") -> list:
     """Marca como depositados uno o varios retiros (un mismo depósito puede
     juntar varios sobres) y hace UN asiento Bancos contra Caja."""
     from contabilidad.services import cuenta, registrar_asiento
@@ -70,6 +70,10 @@ def registrar_deposito(*, retiros, usuario, fecha=None, comprobante="") -> list:
     comprobante = (comprobante or "").strip()
     if not comprobante:
         raise ValidationError("Anotá el número del comprobante del depósito.")
+    # En qué banco (16/12/2026, core/bancos.py). Lo exige la pantalla; aquí
+    # vacío se acepta para no romper llamadas viejas: sale «Sin banco anotado».
+    from core.bancos import valido
+    banco = valido(banco)
     fecha = fecha or timezone.localdate()
     ids = [r.pk for r in retiros]
     pendientes = list(RetiroCaja.objects.select_for_update().select_related("sesion__sucursal__empresa")
@@ -89,8 +93,9 @@ def registrar_deposito(*, retiros, usuario, fecha=None, comprobante="") -> list:
     )
     for r in pendientes:
         r.estado, r.depositado_en, r.comprobante = RetiroCaja.Estado.DEPOSITADO, fecha, comprobante[:60]
+        r.banco = banco
         r.depositado_por = usuario if getattr(usuario, "pk", None) else None
-        r.save(update_fields=["estado", "depositado_en", "comprobante", "depositado_por"])
+        r.save(update_fields=["estado", "depositado_en", "comprobante", "banco", "depositado_por"])
     return pendientes
 
 

@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models
 
+from core.bancos import BANCOS
+
 from core.models import Sucursal
 
 
@@ -132,6 +134,9 @@ class RetiroCaja(models.Model):
     estado = models.CharField(max_length=3, choices=Estado.choices, default=Estado.POR_DEPOSITAR)
     depositado_en = models.DateField(null=True, blank=True)
     comprobante = models.CharField("número de comprobante del depósito", max_length=60, blank=True)
+    # En qué banco se depositó (16/12/2026, core/bancos.py). Vacío en los viejos.
+    banco = models.CharField("banco donde se depositó", max_length=3, blank=True,
+                             choices=BANCOS)
     depositado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                        related_name="depositos_caja")
 

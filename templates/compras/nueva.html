@@ -264,6 +264,15 @@ select:focus, .txt-in:focus{border-color:var(--brand2)}
             <button type="button" id="fpCre" onclick="setFp('CRE')">Crédito</button>
           </div>
         </div>
+        {% comment %} De qué banco salió la plata (16/12/2026, core/bancos.py). Solo de
+           contado: lo de crédito se paga después en Proveedores → Pagar. {% endcomment %}
+        <div class="campo" id="campoBanco">
+          <label for="banco">¿De qué banco se pagó?</label>
+          <select class="txt-in" id="banco">
+            <option value="">Elegí el banco…</option>
+            {% for codigo, nombre in bancos %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+          </select>
+        </div>
         {% comment %} Descuento de la factura (16/10/2026): el que trae al pie, antes del
            IVA. Se reparte en el costo de cada producto. {% endcomment %}
         <div class="campo">
@@ -449,6 +458,7 @@ function setFp(v){
   formaPago = v;
   document.getElementById('fpCon').classList.toggle('on', v==='CON');
   document.getElementById('fpCre').classList.toggle('on', v==='CRE');
+  document.getElementById('campoBanco').style.display = v === 'CON' ? '' : 'none';
 }
 function onProveedorChange(){
   const v = document.getElementById('proveedor').value;
@@ -930,6 +940,11 @@ async function registrar(){
   } else {
     msg("Elegí un proveedor (o agregá uno nuevo).", true); return;
   }
+  const banco = formaPago === 'CON' ? document.getElementById('banco').value : '';
+  if (formaPago === 'CON' && !banco){
+    msg("Decí de qué banco se pagó la factura (o marcá «Crédito» si se paga después).", true);
+    document.getElementById('banco').focus(); return;
+  }
   // Mientras viaja, el botón lo dice (19/10/2026); y si el servidor no
   // contesta en 45 s se avisa en vez de quedar esperando para siempre.
   const boton = document.querySelector('.btn-reg'), textoBoton = boton.innerHTML;
@@ -941,7 +956,7 @@ async function registrar(){
       headers:{'Content-Type':'application/json','X-CSRFToken':'{{ csrf_token }}'},
       body: JSON.stringify({
         proveedor_id, proveedor_nuevo,
-        forma_pago: formaPago,
+        forma_pago: formaPago, banco,
         factura_proveedor: document.getElementById('factura').value.trim(),
         iva: ivaFactura(),
         descuento: descuentoFactura(),

@@ -24,7 +24,7 @@ class ColumnaPublicarEnWeb(BaseCompras):
 
     def subir(self, filas, encabezado=ENCABEZADO):
         return self.client.post(reverse("compras:carga_masiva"), {
-            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON",
+            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON", "banco": "BN",
             "archivo": _excel(filas, encabezado)})
 
     def confirmar(self, filas, encabezado=ENCABEZADO):

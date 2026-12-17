@@ -44,6 +44,9 @@ body{background-color:#f5f5f7 !important}
 .kpi{background:#f7f7fa;border-radius:12px;padding:10px 12px}
 .kpi span{display:block;font-size:12px;color:#6e6e73}
 .kpi b{font-size:20px;font-weight:700}
+.kpi span span{display:inline}
+.kpi a{color:#0b3161}
+@media (min-width:900px){.kpis4{grid-template-columns:repeat(4,1fr)}}
 .tb table{width:100%;border-collapse:collapse;font-size:14px}
 .tb th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:#86868b;font-weight:600;padding:6px 4px;border-bottom:1px solid #ececf0}
 .tb td{padding:7px 4px;border-bottom:1px solid #f2f2f5;vertical-align:top}
@@ -101,6 +104,37 @@ body{background-color:#f5f5f7 !important}
       {% if abiertos == 0 %}<div class="nota">Este periodo no tiene días abiertos según la configuración: la meta queda en cero.</div>{% endif %}
       <div class="nota">Gastos fijos ₡{{ meta.gasto_fijo_mensual|crc }} al mes = ₡{{ gasto|crc }} en {{ abiertos }} día{{ abiertos|pluralize }} abierto{{ abiertos|pluralize }}.
         <span class="acc"><a href="{% if meta.pk %}{% url 'admin:core_metanegocio_change' meta.pk %}{% else %}{% url 'admin:core_metanegocio_add' %}{% endif %}">Cambiar metas</a></span></div>
+    </section>
+
+    {% comment %} La plata (16/12/2026, core/plata.py): compras, pagos, bancos e inventario.
+       La ganancia de arriba usa el costo de lo vendido; esto dice si la plata alcanza. {% endcomment %}
+    <section class="tb-card ancho">
+      <h2>La plata</h2>
+      <div class="kpis kpis4">
+        <div class="kpi"><span>Cobrado en ventas</span><b>₡{{ plata.cobrado|crc }}</b>
+          <span>Efectivo ₡{{ plata.efectivo|crc }} · Tarjeta ₡{{ plata.tarjeta|crc }} · SINPE ₡{{ plata.sinpe|crc }}{% if plata.fiado %} · Fiado ₡{{ plata.fiado|crc }} (no entró){% endif %}</span></div>
+        <div class="kpi"><span>Pagado a proveedores</span><b>₡{{ plata.pagado|crc }}</b>
+          <span>Compras de contado ₡{{ plata.compras_contado|crc }} · Pagos de crédito ₡{{ plata.pagado_proveedores|crc }}</span></div>
+        <div class="kpi"><span>Cobrado − pagado</span><b class="{% if plata.queda < 0 %}baja{% else %}sube{% endif %}">{% if plata.queda < 0 %}−₡{{ plata.queda|crc_abs }}{% else %}₡{{ plata.queda|crc }}{% endif %}</b>
+          <span>Antes de alquiler, salarios y otros gastos que no pasan por el ERP</span></div>
+        <div class="kpi"><span>Compras del periodo</span><b>₡{{ plata.compras|crc }}</b>
+          <span>De contado ₡{{ plata.compras_contado|crc }} · A crédito ₡{{ plata.compras_credito|crc }}</span></div>
+      </div>
+
+      <table style="margin-top:14px"><thead><tr><th>Banco</th><th class="n">Entró</th><th class="n">Salió</th><th class="n">Diferencia</th></tr></thead><tbody>
+      {% for b in plata.por_banco %}<tr><td>{{ b.banco }}</td><td class="n">₡{{ b.entradas|crc }}</td><td class="n">₡{{ b.salidas|crc }}</td>
+        <td class="n"><b class="{% if b.neto < 0 %}baja{% endif %}">{% if b.neto < 0 %}−₡{{ b.neto|crc_abs }}{% else %}₡{{ b.neto|crc }}{% endif %}</b></td></tr>{% endfor %}
+      </tbody></table>
+      <div class="nota">Entró: tarjeta (datáfono → Banco Nacional), SINPE y transferencias al banco que se eligió en la caja, abonos de fiado y efectivo depositado. Salió: compras de contado y pagos a proveedores. No es el saldo del banco: no incluye gastos que se pagan por fuera del ERP ni pasar plata de un banco a otro.</div>
+
+      <div class="kpis" style="margin-top:14px">
+        <div class="kpi"><span>Se les debe a proveedores (hoy)</span><b>₡{{ plata.se_debe|crc }}</b>
+          <span>{% for d in plata.deudas %}<a href="{% url 'compras:pagar_proveedor' d.pk %}">{{ d.nombre }}</a> ₡{{ d.saldo|crc }}{% if not forloop.last %} · {% endif %}{% empty %}Nada pendiente{% endfor %}</span></div>
+        <div class="kpi"><span>Inventario al costo</span><b>₡{{ plata.inventario_fin|crc }}</b>
+          <span>Al empezar ₡{{ plata.inventario_inicio|crc }} ·
+            <span class="{% if plata.inventario_cambio > 0 %}sube{% elif plata.inventario_cambio < 0 %}baja{% else %}igual{% endif %}">{% if plata.inventario_cambio > 0 %}subió{% elif plata.inventario_cambio < 0 %}bajó{% else %}igual{% endif %} ₡{{ plata.inventario_cambio|crc_abs }}</span></span></div>
+      </div>
+      <div class="nota">«Se les debe» es real solo si cada pago a crédito se registra en Proveedores → Pagar. Si una plata comprada se queda en el estante, sube el inventario: no es pérdida, pero tampoco está en el banco.</div>
     </section>
 
     <section class="tb-card">

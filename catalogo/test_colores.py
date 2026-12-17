@@ -68,7 +68,7 @@ class AlCargarLaFactura(BaseCompras):
     def test_columna_colores_en_la_carga_desde_excel(self):
         encabezado = ("Código (SKU)", "Nombre", "Cantidad", "Costo unitario", "Precio de venta", "Colores")
         r = self.client.post(reverse("compras:carga_masiva"), {
-            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON",
+            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON", "banco": "BN",
             "archivo": _excel([["C-1", "Collar luminoso", 2, 500, 1500, "rojo, verde"],
                                ["P-001", "", 1, 10000, "", "azul"]], encabezado)})
         self.assertIn("firma", r.context, [f.errores for f in r.context["revision"].filas])
@@ -77,7 +77,7 @@ class AlCargarLaFactura(BaseCompras):
         self.assertEqual(Producto.objects.get(sku="P-001").colores, "Azul")      # existente sin colores: se llena
         Producto.objects.filter(sku="P-001").update(colores="Negro")
         r = self.client.post(reverse("compras:carga_masiva"), {
-            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON",
+            "proveedor_id": self.proveedor.pk, "factura_proveedor": f"F-{next(_FACTURAS)}", "forma_pago": "CON", "banco": "BN",
             "archivo": _excel([["P-001", "", 1, 10000, "", "blanco"]], encabezado)})
         self.client.post(reverse("compras:carga_masiva_confirmar"), {"firma": r.context["firma"]})
         self.assertEqual(Producto.objects.get(sku="P-001").colores, "Negro")     # ya tenía: no se pisa

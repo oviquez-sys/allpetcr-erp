@@ -1,6 +1,8 @@
 from django.conf import settings
 from django.db import models, transaction
 
+from core.bancos import BANCOS
+
 from caja.models import SesionCaja
 from catalogo.models import Producto
 from core.models import Empresa, Sucursal
@@ -170,6 +172,11 @@ class FacturaVenta(models.Model):
         CAJA = "CAJ", "Efectivo de la caja"
         SOCIO = "SOC", "Tarjeta o plata personal de un socio"
 
+    # Banco al que llegó lo pagado por SINPE o transferencia (16/12/2026,
+    # core/bancos.py). Vacío = el de siempre, Davivienda (BANCO_SINPE). La
+    # tarjeta no lo necesita: el datáfono deposita siempre en Banco Nacional.
+    banco_sinpe = models.CharField("banco del SINPE o la transferencia", max_length=3, blank=True,
+                                   choices=BANCOS)
     envio = models.DecimalField("envío cobrado", max_digits=12, decimal_places=2, default=0)
     envio_medio = models.CharField("medio con que pagó el envío", max_length=3, blank=True)
     envio_pago = models.CharField("cómo se le pagó al mensajero", max_length=3,

@@ -3,6 +3,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.conf import settings
 from django.db import models
 
+from core.bancos import BANCOS
+
 from catalogo.models import Producto
 from core.models import Empresa, Sucursal
 
@@ -64,6 +66,11 @@ class Compra(models.Model):
     factura_proveedor = models.CharField(max_length=40, blank=True, help_text="N.º de factura del proveedor")
     estado = models.CharField(max_length=3, choices=Estado.choices, default=Estado.BORRADOR)
     forma_pago = models.CharField(max_length=3, choices=Pago.choices, default=Pago.CONTADO)
+    # De qué banco salió la plata de una compra de CONTADO (16/12/2026,
+    # core/bancos.py). Vacío en las viejas y en las de crédito: esas se pagan
+    # después con un PagoProveedor, que lleva su propio banco.
+    banco = models.CharField("banco del que se pagó", max_length=3, blank=True,
+                             choices=BANCOS)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     # IVA de la factura del proveedor (20/09/2026). Solo en régimen
     # tradicional y solo si la factura es electrónica a nombre de AllPetCR:
@@ -200,3 +207,43 @@ class LineaCompra(models.Model):
         if not self.cantidad_bonificada or self.cantidad_recibida <= 0:
             return Decimal("0")
         return (self.cantidad_bonificada / self.cantidad_recibida * 100).quantize(Decimal("0.01"))
+
+
+class PagoProveedor(models.Model):
+    """Lo que se le paga a un proveedor por compras a crédito (16/12/2026).
+
+    Hasta ese día el ERP sumaba al saldo del proveedor cada compra a crédito
+    pero no tenía cómo registrar el pago: «lo que se le debe» solo subía.
+    Reglas en compras/pagos.py. No se borra: un pago mal hecho se ANULA y
+    queda con quién y por qué."""
+
+    class Estado(models.TextChoices):
+        VIGENTE = "VIG", "Vigente"
+        ANULADO = "ANU", "Anulado"
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.PROTECT, related_name="pagos_proveedor")
+    proveedor = models.ForeignKey(Proveedor, on_delete=models.PROTECT, related_name="pagos")
+    numero = models.CharField(max_length=20, unique=True)
+    fecha = models.DateField()
+    monto = models.DecimalField(max_digits=12, decimal_places=2)
+    banco = models.CharField("banco del que salió", max_length=3,
+                             choices=BANCOS)
+    referencia = models.CharField("comprobante o referencia de la transferencia", max_length=60, blank=True)
+    nota = models.CharField(max_length=200, blank=True)
+    estado = models.CharField(max_length=3, choices=Estado.choices, default=Estado.VIGENTE)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                related_name="pagos_proveedor")
+    creado_en = models.DateTimeField(auto_now_add=True)
+    anulado_por = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="pagos_proveedor_anulados")
+    anulado_en = models.DateTimeField(null=True, blank=True)
+    motivo_anulacion = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = "pago a proveedor"
+        verbose_name_plural = "pagos a proveedores"
+        ordering = ["-fecha", "-id"]
+        constraints = [models.CheckConstraint(condition=models.Q(monto__gt=0), name="pago_proveedor_positivo")]
+
+    def __str__(self):
+        return f"{self.numero} — {self.proveedor} — ₡{self.monto}"

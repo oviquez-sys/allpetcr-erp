@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.core.exceptions import RequestDataTooBig, ValidationError
 from django.core import signing
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -16,6 +16,7 @@ from catalogo.models import TARIFA_GENERAL_IVA, Categoria, Producto
 from catalogo.services import cambiar_precio
 from core.imagenes import completar_foto, datos_foto, guardar_imagen_producto, url_imagen_producto
 from core.models import Empresa, Sucursal
+from core import bancos
 from core.roles import GERENTE, rol_requerido
 from core.tenancy import documento_de_empresa, empresa_actual
 
@@ -188,6 +189,7 @@ def nueva(request):
         "categorias": categorias,
         "tradicional": tradicional,
         "factor_iva": str(1 + TARIFA_GENERAL_IVA / 100) if tradicional else "1",
+        "bancos": bancos.BANCOS,
     })
 
 
@@ -241,6 +243,7 @@ def registrar(request):
             sucursal=sucursal,
             lineas=lineas,
             forma_pago=datos.get("forma_pago", "CON"),
+            banco=str(datos.get("banco") or ""),
             factura_proveedor=datos.get("factura_proveedor", ""),
             usuario=request.user,
             iva=datos.get("iva") or 0,
@@ -440,7 +443,7 @@ def carga_masiva(request):
     proveedores = Proveedor.objects.filter(activo=True, empresa=empresa).order_by("nombre")
     ctx = {"proveedores": proveedores, "tradicional": empresa.regimen == Empresa.Regimen.TRADICIONAL,
            "columnas": cm.COLUMNAS, "margen_alimento": f"{cm.MARGEN_MINIMO_ALIMENTO:g}",
-           "margen_otros": f"{cm.MARGEN_MINIMO_OTROS:g}"}
+           "margen_otros": f"{cm.MARGEN_MINIMO_OTROS:g}", "bancos": bancos.BANCOS}
     if request.method != "POST":
         return render(request, "compras/carga_masiva.html", ctx)
 
@@ -449,10 +452,16 @@ def carga_masiva(request):
         "proveedor_nuevo": (request.POST.get("proveedor_nuevo") or "").strip(),
         "factura_proveedor": (request.POST.get("factura_proveedor") or "").strip(),
         "forma_pago": request.POST.get("forma_pago") if request.POST.get("forma_pago") in ("CON", "CRE") else "CON",
+        "banco": request.POST.get("banco") or "",
         "iva": (request.POST.get("iva") or "0").strip() or "0",
         "descuento": (request.POST.get("descuento") or "0").strip() or "0",
     }
     ctx["encabezado"] = encabezado
+    encabezado["banco"] = bancos.valido(encabezado["banco"]) if encabezado["forma_pago"] == "CON" else ""
+    if encabezado["forma_pago"] == "CON" and not encabezado["banco"]:
+        messages.error(request, "Decí de qué banco se pagó la factura (o elegí «Crédito del proveedor» "
+                                "si se paga después).")
+        return render(request, "compras/carga_masiva.html", ctx)
     # El IVA se escribe como se lee en la factura: «39.534,28». Antes se
     # convertía recién al confirmar y solo cambiando la coma por punto, así
     # que «39.534,28» daba «39.534.28», reventaba y el aviso decía apenas
@@ -528,7 +537,7 @@ def carga_masiva_confirmar(request):
             proveedor, _ = Proveedor.objects.get_or_create(empresa=empresa, nombre=enc["proveedor_nuevo"])
         compra = cm.aplicar(
             empresa=empresa, filas=datos["filas"], proveedor=proveedor, sucursal=sucursal,
-            forma_pago=enc["forma_pago"], factura_proveedor=enc["factura_proveedor"],
+            forma_pago=enc["forma_pago"], factura_proveedor=enc["factura_proveedor"], banco=enc.get("banco", ""),
             iva=cm._numero(enc["iva"]), usuario=request.user,
             descuento=cm._numero(enc.get("descuento", "0")) or 0,
         )
@@ -667,4 +676,48 @@ def proveedores_importar(request):
     return render(request, "compras/proveedores_importar.html", {
         "title": "Cargar proveedores desde Excel", "filas": filas, "proveedores": lista,
         "firma": signing.dumps(hojas, salt=_SAL_PROVEEDORES, compress=True),
+    })
+
+
+@rol_requerido(GERENTE)
+def pagar_proveedor(request, proveedor_id):
+    """Pagarle a un proveedor lo que se le debe (16/12/2026, compras/pagos.py).
+
+    Una sola página: cuánto se le debe, las compras a crédito, el formulario
+    (monto, banco, fecha, comprobante) y los pagos ya hechos con «Anular»."""
+    from datetime import date
+
+    from . import pagos
+    from .models import PagoProveedor
+
+    empresa = empresa_actual(request)
+    proveedor = get_object_or_404(Proveedor, pk=proveedor_id, empresa=empresa)
+    if request.method == "POST":
+        try:
+            if request.POST.get("accion") == "anular":
+                pago = get_object_or_404(PagoProveedor, pk=request.POST.get("pago"), proveedor=proveedor)
+                pagos.anular_pago(pago=pago, motivo=request.POST.get("motivo", ""), usuario=request.user)
+                messages.success(request, f"Pago {pago.numero} anulado: el saldo y la contabilidad se revirtieron.")
+            else:
+                try:
+                    fecha = date.fromisoformat(request.POST.get("fecha") or "") if request.POST.get("fecha") else None
+                except ValueError:
+                    raise ValidationError("La fecha no es válida.")
+                pago = pagos.registrar_pago(
+                    empresa=empresa, proveedor=proveedor, monto=request.POST.get("monto"),
+                    banco=request.POST.get("banco"), fecha=fecha, referencia=request.POST.get("referencia", ""),
+                    nota=request.POST.get("nota", ""), usuario=request.user,
+                )
+                messages.success(request, f"Pago {pago.numero} registrado: ₡{pago.monto:,.0f} desde "
+                                          f"{bancos.nombre(pago.banco)}.".replace(",", "."))
+        except ValidationError as e:
+            messages.error(request, " ".join(e.messages))
+        return redirect("compras:pagar_proveedor", proveedor_id=proveedor.pk)
+    proveedor.refresh_from_db()
+    return render(request, "compras/pagar.html", {
+        "title": f"Pagar a {proveedor.nombre}", "proveedor": proveedor, "bancos": bancos.BANCOS,
+        "hoy": timezone.localdate().isoformat(),
+        "creditos": proveedor.compras.filter(forma_pago=Compra.Pago.CREDITO, estado=Compra.Estado.RECIBIDA)
+                    .order_by("-creado_en")[:15],
+        "pagos": proveedor.pagos.select_related("usuario", "anulado_por")[:30],
     })

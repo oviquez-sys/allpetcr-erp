@@ -779,7 +779,7 @@ def a_datos(rev: Revision) -> list[dict]:
 
 @transaction.atomic
 def aplicar(*, empresa, filas: list[dict], proveedor, sucursal, forma_pago, factura_proveedor, iva, usuario,
-            descuento=0):
+            descuento=0, banco=""):
     """Crea los productos nuevos, registra y recibe la compra, cambia los
     precios y pone las fotos. Todo o nada en la base. Devuelve la compra.
 
@@ -837,7 +837,7 @@ def aplicar(*, empresa, filas: list[dict], proveedor, sucursal, forma_pago, fact
                        "cantidad_bonificada": Decimal(f.bonificadas), "costo_unitario": Decimal(f.costo_unitario)})
     compra = services.crear_y_recibir_compra(
         proveedor=proveedor, sucursal=sucursal, lineas=lineas, forma_pago=forma_pago,
-        factura_proveedor=factura_proveedor, usuario=usuario, iva=iva, descuento=descuento,
+        factura_proveedor=factura_proveedor, usuario=usuario, iva=iva, descuento=descuento, banco=banco,
     )
     sello = f"{timezone.now():%Y%m%d%H%M%S}"
     for producto, ruta in con_foto:

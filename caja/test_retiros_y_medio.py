@@ -76,7 +76,13 @@ class Retiros(Base):
         r = self.client.post(reverse("caja:retiro"), {"accion": "depositar", "retiro": [retiro.pk],
                                                       "comprobante": "12345", "fecha": "2026-11-02"})
         retiro.refresh_from_db()
+        # Sin banco no se anota (16/12/2026, core/bancos.py).
+        self.assertEqual(retiro.estado, RetiroCaja.Estado.POR_DEPOSITAR)
+        r = self.client.post(reverse("caja:retiro"), {"accion": "depositar", "retiro": [retiro.pk], "banco": "BN",
+                                                      "comprobante": "12345", "fecha": "2026-11-02"})
+        retiro.refresh_from_db()
         self.assertEqual(retiro.estado, RetiroCaja.Estado.DEPOSITADO)
+        self.assertEqual(retiro.banco, "BN")
 
     def test_el_cajero_no_saca_efectivo(self):
         self.client.force_login(self.francisco)          # grupo Cajero

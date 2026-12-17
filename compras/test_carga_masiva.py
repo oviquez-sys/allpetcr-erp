@@ -42,7 +42,7 @@ class CargaMasiva(BaseCompras):
         self.client.force_login(self.usuario)
 
     def subir(self, archivo, **extra):
-        datos = {"proveedor_id": self.proveedor.pk, "factura_proveedor": "F-900", "forma_pago": "CON",
+        datos = {"proveedor_id": self.proveedor.pk, "factura_proveedor": "F-900", "forma_pago": "CON", "banco": "BN",
                  "archivo": archivo, **extra}
         return self.client.post(reverse("compras:carga_masiva"), datos)
 
@@ -139,7 +139,7 @@ class CargaMasivaConSkuYDescripcion(BaseCompras):
 
     def subir(self, archivo):
         return self.client.post(reverse("compras:carga_masiva"), {
-            "proveedor_id": self.proveedor.pk, "factura_proveedor": "F-901", "forma_pago": "CON", "archivo": archivo})
+            "proveedor_id": self.proveedor.pk, "factura_proveedor": "F-901", "forma_pago": "CON", "banco": "BN", "archivo": archivo})
 
     def confirmar(self, archivo):
         r = self.subir(archivo)
@@ -232,7 +232,7 @@ class IvaDeLaFacturaComoSeLee(BaseCompras):
 
     def subir(self, iva):
         return self.client.post(reverse("compras:carga_masiva"), {
-            "proveedor_id": self.proveedor.pk, "factura_proveedor": "FE-1", "forma_pago": "CON", "iva": iva,
+            "proveedor_id": self.proveedor.pk, "factura_proveedor": "FE-1", "forma_pago": "CON", "banco": "BN", "iva": iva,
             "archivo": _excel([["", "Saco nuevo", 10, 8517.60, 19290, 0]])})
 
     def test_iva_con_punto_de_miles_y_coma_decimal(self):

@@ -1044,6 +1044,43 @@ ANTES de guardar. Se hace por la pantalla de siempre, `catalogo:completar`
 - Una categoría destino que ni existe ni se crea en la hoja = error de fila.
 - Pruebas: `catalogo/test_reclasificar.py`.
 
+## Bancos, pagos a proveedores y «La plata» (16/12/2026)
+
+Oscar preguntó si «¿Cómo vamos?» considera las compras. No: la ganancia usa el
+costo de LO VENDIDO (correcto para la ganancia). Faltaba ver la plata, y se
+encontró un hueco: no había cómo registrar el pago de una compra a crédito
+(`Proveedor.saldo` solo subía). Tiene cuentas en Banco Nacional, BAC y
+Davivienda. Docstrings de `core/bancos.py`, `compras/pagos.py` y
+`core/plata.py` = reglas.
+- **Bancos** (`core/bancos.py`, decisiones de Oscar): datáfono → BN; SINPE
+  Móvil → Davivienda, pero hay clientes que transfieren a BN o BAC; lo que se
+  paga a proveedores sale del banco que se elija cada vez. La contabilidad
+  sigue con UNA cuenta «Bancos» (1102); el banco vive en el documento:
+  `FacturaVenta.banco_sinpe` (vacío = Davivienda), `Compra.banco` (solo
+  contado), `PagoProveedor.banco`, `RetiroCaja.banco` (depósito). Migraciones
+  ventas 0017, compras 0009, caja 0007.
+- **Caja**: F3/SINPE abre `dlgSinpe` «¿A qué banco llegó?» (Davivienda arriba
+  y con Enter; BN/BAC = transferencia) y cobra con `banco_sinpe`. Mixto: un
+  select junto al monto de SINPE. `registrar_venta(banco_sinpe=)`.
+- **Compras**: Recibir mercadería y la carga desde Excel piden «¿De qué banco
+  se pagó?» si es de contado (la pantalla lo exige; el servicio no, para no
+  romper llamadas viejas).
+- **Pagos a proveedores** (`compras:pagar_proveedor`, gerente; botón «Pagar»
+  en Proveedores cuando se le debe): monto (≤ saldo), banco, fecha (puede ser
+  pasada), comprobante. Asiento CxP (2101) contra Bancos; número `PP-…`. No se
+  borra: «Anular» con motivo revierte saldo y asiento. Se paga a cuenta del
+  saldo, no factura por factura.
+- **«La plata»** en `core:tablero` (decisión de Oscar: entradas y salidas por
+  banco, NO el saldo): cobrado por medio (`ventas.pagos.por_medio`), pagado a
+  proveedores (contado + pagos), cobrado − pagado, compras del periodo
+  (contado/crédito), tabla por banco, «Se les debe» (saldo de hoy) e
+  inventario al costo al empezar y terminar (del kardex). No ve gastos
+  pagados fuera del ERP ni transferencias entre bancos.
+- Depósito de efectivo (Sacar efectivo → Por depositar) pide el banco.
+- Pruebas: `compras/test_pagos.py`, `core/test_plata.py`.
+- Ojo (16/12/2026): `manada.test_duracion` tiene 8 pruebas que fallan también
+  SIN estos cambios (dependen de la hora del reloj); no son de esto.
+
 ## Buscador de cliente en la caja (15/12/2026)
 
 Oscar: en Vender, «una barra de búsqueda por nombre, teléfono o cualquier otro

@@ -88,7 +88,10 @@ body{background-color:#f5f5f7 !important}
       </table>
       <div class="rt-dos" style="margin-top:14px">
         <div class="rt-row" style="margin:0"><label for="fecha">Fecha del depósito</label><input type="date" name="fecha" id="fecha" value="{{ hoy|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}"></div>
-        <div class="rt-row" style="margin:0"><label for="comprobante">N.° de comprobante del BN</label><input type="text" name="comprobante" id="comprobante" maxlength="60" required></div>
+        <div class="rt-row" style="margin:0"><label for="banco">Banco</label>
+          <select name="banco" id="banco" required><option value="">Elegí el banco…</option>
+            {% for codigo, nombre in bancos %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}</select></div>
+        <div class="rt-row" style="margin:0"><label for="comprobante">N.° de comprobante</label><input type="text" name="comprobante" id="comprobante" maxlength="60" required></div>
       </div>
       <button type="submit" class="rt-btn">Anotar el depósito de lo marcado</button>
     </form>
@@ -103,7 +106,7 @@ body{background-color:#f5f5f7 !important}
     <table class="rt-lista">
       {% for r in depositados %}
       <tr><td><b>{{ r.referencia }}</b> · sacado {{ r.creado_en|date:"j/n" }} · depositado {{ r.depositado_en|date:"j/n/Y" }}<br>
-        <small>Comprobante {{ r.comprobante }} · {{ r.depositado_por.username|default:"—" }}</small></td>
+        <small>{% if r.banco %}{{ r.get_banco_display }} · {% endif %}Comprobante {{ r.comprobante }} · {{ r.depositado_por.username|default:"—" }}</small></td>
         <td class="n">₡{{ r.monto|crc }}</td></tr>
       {% endfor %}
     </table>

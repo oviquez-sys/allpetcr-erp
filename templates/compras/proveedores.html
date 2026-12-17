@@ -23,6 +23,9 @@ body{background-color:#f5f5f7 !important}
 .pv-llega{margin:10px 0 6px;padding:10px 12px;border-radius:12px;background:rgba(11,49,97,.07);font-size:14.5px}
 .pv-llega b{color:#0B3161}
 .pv-llega.no{background:#fff6e5;color:#7a4a00}
+.pv-debe{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 6px;padding:8px 8px 8px 12px;border-radius:12px;background:#fff6e5;font-size:14.5px;color:#7a4a00}
+.pv-debe b{color:#5c3700}
+.pv-debe .pv-btn{min-height:34px;padding:6px 14px}
 .pv-reglas{font-size:12.5px;color:#6e6e73;line-height:1.5}
 .pv-hor{font-size:12.5px;color:#3a3a3c;font-style:italic;margin-top:4px}
 details.pv-ed{margin-top:10px}
@@ -75,6 +78,13 @@ details.pv-ed summary{cursor:pointer;color:#0B3161;font-weight:600;font-size:14p
         <div class="pv-llega no">Falta decir qué días entrega o cuánto tarda.</div>
       {% endif %}
       <div class="pv-reglas">Se le pide: {{ f.pide }}{% if f.p.hora_limite %} antes de las {{ f.p.hora_limite|time:"g:i a" }}{% endif %} · Entrega: {{ f.entrega }}{% if f.p.dias_minimos is not None %} · tarda al menos {{ f.p.dias_minimos }} día{{ f.p.dias_minimos|pluralize }}{% endif %}</div>
+      {% comment %} Lo que se le debe y el botón para pagarle (16/12/2026, compras/pagos.py). {% endcomment %}
+      {% if f.p.saldo > 0 %}
+        <div class="pv-debe">Se le debe <b>₡{{ f.p.saldo|crc }}</b>
+          <a class="pv-btn" href="{% url 'compras:pagar_proveedor' f.p.pk %}">Pagar</a></div>
+      {% else %}
+        <div class="pv-reglas" style="margin-top:6px">No se le debe nada · <a href="{% url 'compras:pagar_proveedor' f.p.pk %}">Ver pagos</a></div>
+      {% endif %}
       {% if f.p.horario_entrega %}<div class="pv-hor">«{{ f.p.horario_entrega }}»</div>{% endif %}
       {% if f.p.cuenta_bancaria %}<div class="pv-reglas" style="margin-top:4px">Cuenta: {{ f.p.cuenta_bancaria }}</div>{% endif %}
       {% if f.p.notas %}<div class="pv-reglas" style="margin-top:4px;white-space:pre-line">{{ f.p.notas }}</div>{% endif %}

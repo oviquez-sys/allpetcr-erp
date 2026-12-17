@@ -664,5 +664,6 @@ def tablero(request):
         return render(request, "core/tablero.html", {"sin_empresa": True})
     desde, hasta, clave = tb.periodo(request.GET)
     ctx = tb.calcular(empresa, desde, hasta)
-    ctx.update({"periodo": clave, "periodos": tb.PERIODOS})
+    from . import plata
+    ctx.update({"periodo": clave, "periodos": tb.PERIODOS, "plata": plata.calcular(empresa, desde, hasta)})
     return render(request, "core/tablero.html", ctx)

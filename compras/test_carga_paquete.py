@@ -76,7 +76,7 @@ class CargaConPaquete(BaseCompras):
         self.client.force_login(self.usuario)
 
     def subir(self, archivo, **extra):
-        datos = {"proveedor_id": self.proveedor.pk, "factura_proveedor": "F-77", "forma_pago": "CON",
+        datos = {"proveedor_id": self.proveedor.pk, "factura_proveedor": "F-77", "forma_pago": "CON", "banco": "BN",
                  "archivo": archivo, **extra}
         return self.client.post(reverse("compras:carga_masiva"), datos)
 

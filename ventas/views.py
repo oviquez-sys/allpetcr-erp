@@ -27,6 +27,7 @@ from manada import duracion as duracion_alimento
 from manada.duracion import es_saco
 from manada.exclusiones import es_alimento
 from manada.models import Mascota
+from core import bancos
 from core.imagenes import completar_foto
 from core.pdf import html_a_pdf, logo_data_uri
 from core.roles import CAJERO, GERENTE, es_gerente, rol_requerido
@@ -80,6 +81,7 @@ def pos(request):
         "productos": productos,
         "clientes": clientes,
         "es_gerente": es_gerente(request.user),
+        "bancos": bancos.BANCOS, "banco_sinpe": bancos.BANCO_SINPE,
         "plazo_cambios": cambios.PLAZO_CAMBIOS_DIAS,
         "tipos_identificacion": Cliente.TipoIdentificacion.choices,
         "como_nos_conocio": Cliente.ComoNosConocio.choices,
@@ -597,6 +599,7 @@ def vender(request):
             sin_cliente=str(datos.get("sin_cliente") or "")[:2],
             redondeo=datos.get("redondeo") or 0,
             pedido_web=(str(datos.get("pedido_web") or "").strip()[:20] or None),
+            banco_sinpe=str(datos.get("banco_sinpe") or "")[:3],
             envio_costo=datos.get("envio_costo") or 0,
         )
         dev = datos.get("devolucion")

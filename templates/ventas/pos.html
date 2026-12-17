@@ -266,6 +266,15 @@ dialog.dlg::backdrop{background:rgba(0,0,0,.35)}
 /* Buscador de cliente (15/12/2026). Reemplaza a la lista desplegable, que con
    cientos de clientes obligaba a bajar letra por letra. */
 .cli-busca{position:relative;flex:1;min-width:0}
+/* Banco del SINPE (16/12/2026). */
+.sinpe-bancos{display:grid;gap:8px;margin:10px 0 4px}
+.sinpe-bancos button{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:#fff;font-size:16px;font-weight:700;color:var(--brand);cursor:pointer;text-align:left}
+.sinpe-bancos button small{font-size:12.5px;font-weight:500;color:var(--ink2)}
+.sinpe-bancos button.pri{background:var(--brand);color:#fff;border-color:var(--brand)}
+.sinpe-bancos button.pri small{color:rgba(255,255,255,.8)}
+.mix-sinpe{display:flex;gap:6px}
+.mix-sinpe input{flex:1;min-width:0}
+.mix-sinpe select{padding:0 8px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:14px}
 .cli-busca input{width:100%;box-sizing:border-box;padding:10px 36px 10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14.5px;background:#fbfbfd}
 .cli-busca input.elegido{background:#eef4ff;border-color:#b9cdf3;font-weight:600;color:var(--brand)}
 .cli-busca #cliQuitar{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--ink2);font-size:15px;padding:6px 8px;cursor:pointer}
@@ -490,7 +499,7 @@ dialog.dlg.ancho{max-width:640px}
           <button onclick="cobrar('TAR')">
             <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg>
             <span>Tarjeta</span><span class="tecla">F2</span></button>
-          <button onclick="cobrar('SIN')">
+          <button onclick="pedirSinpe()">
             <svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
             <span>SINPE</span><span class="tecla">F3</span></button>
           <button onclick="pedirMixto()">
@@ -561,9 +570,27 @@ dialog.dlg.ancho{max-width:640px}
     <div class="fila"><span>Total</span><span class="big" id="mixTotal"></span></div>
     <label for="mixEFE">Efectivo</label><input id="mixEFE" inputmode="numeric" autocomplete="off" placeholder="0">
     <label for="mixTAR">Tarjeta</label><input id="mixTAR" inputmode="numeric" autocomplete="off" placeholder="0">
-    <label for="mixSIN">SINPE</label><input id="mixSIN" inputmode="numeric" autocomplete="off" placeholder="0">
+    <label for="mixSIN">SINPE o transferencia</label>
+    <div class="mix-sinpe"><input id="mixSIN" inputmode="numeric" autocomplete="off" placeholder="0">
+      <select id="mixBanco" aria-label="Banco al que llegó el SINPE">{% for codigo, nombre in bancos %}<option value="{{ codigo }}" {% if codigo == banco_sinpe %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></div>
     <div class="fila" id="mixFaltaFila"><span id="mixFaltaTxt">Falta</span><b id="mixFalta"></b></div>
     <div class="acc"><button type="button" data-cerrar>Cancelar</button><button class="pri" id="mixOk">Cobrar</button></div>
+  </form>
+</dialog>
+
+{% comment %} ¿A qué banco llegó el SINPE? (16/12/2026, core/bancos.py). El número de
+   SINPE Móvil es de Davivienda (Enter); algunos clientes transfieren a BN o BAC. {% endcomment %}
+<dialog class="dlg" id="dlgSinpe" aria-labelledby="tSinpe">
+  <form method="dialog">
+    <h2 id="tSinpe">¿A qué banco llegó?</h2>
+    <div class="sub">Revisá el comprobante del cliente.</div>
+    <div class="sinpe-bancos">
+      {% for codigo, nombre in bancos %}{% if codigo == banco_sinpe %}<button type="button" data-banco="{{ codigo }}" class="pri" autofocus>
+        {{ nombre }}<small>SINPE Móvil de la tienda · Enter</small></button>{% endif %}{% endfor %}
+      {% for codigo, nombre in bancos %}{% if codigo != banco_sinpe %}<button type="button" data-banco="{{ codigo }}">
+        {{ nombre }}<small>Transferencia</small></button>{% endif %}{% endfor %}
+    </div>
+    <div class="acc"><button type="button" data-cerrar>Cancelar</button></div>
   </form>
 </dialog>
 
@@ -1324,6 +1351,19 @@ document.getElementById('frmEfectivo').addEventListener('submit', e => {
 });
 
 // Pago mixto (VEN-04): efectivo + tarjeta + SINPE, sumando exacto.
+// SINPE (16/12/2026): se cobra recién al elegir el banco. Enter = Davivienda.
+function pedirSinpe(){
+  if (cobrando || !listoParaCobrar()) return;
+  if (faltaDuracion()){ pedirDuracion(pedirSinpe); return; }
+  if (faltaCliente()){ pedirCliente(pedirSinpe); return; }
+  const d = document.getElementById('dlgSinpe');
+  d.showModal();
+  d.querySelector('button.pri')?.focus();
+}
+document.querySelectorAll('#dlgSinpe [data-banco]').forEach(b => b.addEventListener('click', () => {
+  document.getElementById('dlgSinpe').close();
+  cobrar('SIN', {banco_sinpe: b.dataset.banco});
+}));
 function pedirMixto(){
   if (cobrando || !listoParaCobrar()) return;
   if (faltaDuracion()){ pedirDuracion(pedirMixto); return; }
@@ -1350,8 +1390,9 @@ document.getElementById('frmMixto').addEventListener('submit', e => {
   const pagos = [['EFE','mixEFE'],['TAR','mixTAR'],['SIN','mixSIN']]
     .map(([m,i]) => ({medio:m, monto: montoDe(document.getElementById(i).value)})).filter(p => p.monto > 0);
   document.getElementById('dlgMixto').close();
-  if (pagos.length === 1){ cobrar(pagos[0].medio); return; }   // puso todo en un solo medio
-  cobrar('MIX', {pagos});
+  const banco_sinpe = document.getElementById('mixBanco').value;
+  if (pagos.length === 1){ cobrar(pagos[0].medio, {banco_sinpe}); return; }   // puso todo en un solo medio
+  cobrar('MIX', {pagos, banco_sinpe});
 });
 
 async function cobrar(medio, extra = {}){
@@ -1371,6 +1412,7 @@ async function cobrar(medio, extra = {}){
       headers:{'Content-Type':'application/json','X-CSRFToken':'{{ csrf_token }}'},
       body: JSON.stringify({medio_pago: medio, lineas: lineasCarrito(), cliente_id: clienteId || null,
                             clave, pagos: extra.pagos || null, recibido: extra.recibido || null,
+                            banco_sinpe: extra.banco_sinpe || '',
                             cupon: cupon ? cupon.codigo : null, redondeo: montoRedondeo(),
                             sin_cliente: clienteId ? '' : (sinClienteMotivo || ''),
                             pedido_web: pedidoWeb ? pedidoWeb.numero : null,
@@ -1976,7 +2018,8 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F1'){ e.preventDefault(); pedirEfectivo(); return; }
   if (e.key === 'F4'){ e.preventDefault(); pedirMixto(); return; }
   if (e.key === 'F6'){ e.preventDefault(); pedirProforma(); return; }
-  const medios = {F2:'TAR', F3:'SIN'};
+  if (e.key === 'F3'){ e.preventDefault(); pedirSinpe(); return; }
+  const medios = {F2:'TAR'};
   if (medios[e.key]){ e.preventDefault(); cobrar(medios[e.key]); }
 });
 

@@ -19,6 +19,7 @@ from django.utils import timezone
 from contabilidad.services import cuenta, registrar_asiento
 from inventario.models import Bodega
 from inventario.services import registrar_movimiento
+from core import bancos
 from core.models import Empresa
 from ventas.models import Consecutivo
 
@@ -27,7 +28,7 @@ from .models import Compra, LineaCompra, Proveedor
 
 @transaction.atomic
 def crear_compra(*, proveedor, sucursal, lineas, forma_pago="CON", factura_proveedor="", usuario=None,
-                 iva=0, descuento=0) -> Compra:
+                 iva=0, descuento=0, banco="") -> Compra:
     """Crea la compra en borrador.
 
     lineas: dicts {producto, cantidad, costo_unitario, cantidad_bonificada?}.
@@ -71,8 +72,12 @@ def crear_compra(*, proveedor, sucursal, lineas, forma_pago="CON", factura_prove
                 f"({repetida.numero}, {repetida.creado_en:%d/%m/%Y}). Si de verdad es otra, "
                 "revise el número; si fue un error, anule la anterior primero."
             )
+    # De contado se anota de qué banco salió (16/12/2026, core/bancos.py). Lo
+    # exigen las pantallas; aquí no, para no romper cargas viejas o scripts:
+    # una compra sin banco sale en «¿Cómo vamos?» como «Sin banco anotado».
+    banco = bancos.valido(banco) if forma_pago == Compra.Pago.CONTADO else ""
     numero = Consecutivo.tomar(empresa, "OC")
-    compra = Compra.objects.create(
+    compra = Compra.objects.create(banco=banco,
         empresa=empresa, sucursal=sucursal, proveedor=proveedor, numero=numero,
         forma_pago=forma_pago, factura_proveedor=factura_proveedor, usuario=usuario, iva=iva,
         descuento=descuento,

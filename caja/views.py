@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from core import bancos
 from core.roles import CAJERO, GERENTE, es_gerente, rol_requerido
 from core.tenancy import empresa_actual
 
@@ -272,10 +273,13 @@ def retiro(request):
             fecha = timezone.localdate()
         if not elegidos:
             messages.error(request, "Marcá cuáles retiros entraron en el depósito.")
+        elif not bancos.valido(request.POST.get("banco")):
+            messages.error(request, "Elegí en qué banco se depositó.")
         else:
             try:
                 hechos = registrar_deposito(retiros=elegidos, usuario=request.user, fecha=fecha,
-                                            comprobante=request.POST.get("comprobante", ""))
+                                            comprobante=request.POST.get("comprobante", ""),
+                                            banco=request.POST.get("banco", ""))
             except ValidationError as e:
                 messages.error(request, " ".join(e.messages))
             else:
@@ -290,6 +294,7 @@ def retiro(request):
                                                  estado=RetiroCaja.Estado.DEPOSITADO)
         .select_related("usuario", "depositado_por").order_by("-depositado_en", "-id")[:10],
         "hoy": timezone.localdate(),
+        "bancos": bancos.BANCOS,
     })
 
 

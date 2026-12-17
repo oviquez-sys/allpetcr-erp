@@ -111,6 +111,11 @@ tr.ojo td{background:#fffbea}
       <div><label for="factura_proveedor">N.º de factura del proveedor</label><input id="factura_proveedor" name="factura_proveedor" value="{{ encabezado.factura_proveedor|default:'' }}"></div>
       <div><label for="forma_pago">Forma de pago</label>
         <select id="forma_pago" name="forma_pago"><option value="CON">Contado</option><option value="CRE" {% if encabezado.forma_pago == "CRE" %}selected{% endif %}>Crédito del proveedor</option></select></div>
+      {% comment %} Banco de una compra de contado (16/12/2026, core/bancos.py). {% endcomment %}
+      <div><label for="banco">Banco (si es de contado)</label>
+        <select id="banco" name="banco"><option value="">Elegí el banco…</option>
+          {% for codigo, nombre in bancos %}<option value="{{ codigo }}" {% if encabezado.banco == codigo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+        </select></div>
       <div><label for="descuento">Descuento de la factura (₡)</label><input id="descuento" name="descuento" inputmode="decimal" value="{{ encabezado.descuento|default:'0' }}"></div>
       {% if tradicional %}<div><label for="iva">IVA de la factura (₡)</label><input id="iva" name="iva" inputmode="decimal" value="{{ encabezado.iva|default:'0' }}"></div>{% endif %}
       <div><label for="archivo">Archivo (.xlsx, .csv, o .zip con fotos)</label><input id="archivo" type="file" name="archivo" accept=".xlsx,.csv,.zip" required></div>

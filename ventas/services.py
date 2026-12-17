@@ -18,6 +18,7 @@ from django.utils import timezone
 from caja.models import MovimientoCaja, SesionCaja
 from caja.services import registrar_movimiento_caja
 from catalogo.models import Producto
+from core import bancos
 from core.models import Empresa
 from inventario.models import Bodega
 from inventario.services import registrar_movimiento
@@ -219,7 +220,8 @@ def registrar_venta(*, sesion_caja, lineas, medio_pago, usuario, cliente=None,
                     permitir_bajo_costo=False, permitir_descuento_alto=False,
                     permitir_regalia_alta=False, pagos=None, clave_pos=None,
                     monto_recibido=None, cupon=None, redondeo=0, sin_cliente="",
-                    pedido_web=None, envio_costo=None, credito_cambio=0, envio=None) -> FacturaVenta:
+                    pedido_web=None, envio_costo=None, credito_cambio=0, envio=None,
+                    banco_sinpe="") -> FacturaVenta:
     """lineas: iterable de dicts {"producto_id": int, "cantidad": Decimal}.
 
     permitir_bajo_costo: por defecto NO se puede vender un producto por debajo
@@ -325,6 +327,9 @@ def registrar_venta(*, sesion_caja, lineas, medio_pago, usuario, cliente=None,
         empresa=empresa, sucursal=sucursal, sesion_caja=sesion_caja,
         numero=numero, cliente=cliente, medio_pago=medio_pago, usuario=usuario,
         clave_pos=clave_pos or None,
+        # Banco al que llegó lo del SINPE (16/12/2026, core/bancos.py). Se
+        # guarda tal cual; si la venta no trae SINPE, no se lee.
+        banco_sinpe=bancos.valido(banco_sinpe),
         # Sin cliente siempre queda la razón (05/11/2026); sin razón = "no se
         # le preguntó", que es lo que el tablero tiene que poder contar.
         sin_cliente="" if cliente is not None else (
