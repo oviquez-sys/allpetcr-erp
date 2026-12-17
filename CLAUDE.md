@@ -1044,6 +1044,25 @@ ANTES de guardar. Se hace por la pantalla de siempre, `catalogo:completar`
 - Una categoría destino que ni existe ni se crea en la hoja = error de fila.
 - Pruebas: `catalogo/test_reclasificar.py`.
 
+## Reemplazar fotos por zip (17/12/2026)
+
+Oscar: cambiar la foto de productos que YA existen (la carga desde Excel solo
+pone foto a los nuevos). Docstring de `catalogo/reemplazar_fotos.py` = reglas.
+- Pantalla `catalogo:fotos_reemplazar` (/precios/fotos/reemplazar/, gerente;
+  tarjeta en Administración → Herramientas). Un .zip con `<SKU>.webp|jpg|png`
+  → vista previa (foto de hoy y nueva; nada cambia) → «Cambiar N fotos».
+- Código = SKU exacto (o con otras mayúsculas); si no existe, o hay dos, o la
+  foto es idéntica a la actual, no se toca y se dice por qué. La foto NO se
+  procesa (llega lista); se valida con `compras.views._validar_foto`.
+- Se guarda como `<SKU>-<fecha>.<ext>` (dirección nueva: el sitio y las
+  cachés la ven enseguida). Las nuevas esperan en `cargas_pendientes/` como en
+  la carga desde Excel; la lista viaja firmada (1 h).
+- La foto ANTERIOR no se borra: `catalogo.ReemplazoFoto` (migración catalogo
+  0020) guarda anterior y nueva por lote `FOT-…`. «Deshacer» vuelve la
+  anterior; «Quedaron bien: borrar las fotos anteriores» las borra (nunca una
+  que use otro producto).
+- Pruebas: `catalogo/test_reemplazar_fotos.py`.
+
 ## Bancos, pagos a proveedores y «La plata» (16/12/2026)
 
 Oscar preguntó si «¿Cómo vamos?» considera las compras. No: la ganancia usa el

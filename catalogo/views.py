@@ -242,3 +242,56 @@ def alimentos_sin_ficha(request):
         "sin_ficha": sin_ficha(empresa),
         "incompletas": fichas_incompletas(empresa),
     })
+
+
+# ---------------------------------------------------------------------------
+# Reemplazar fotos por zip (17/12/2026). Reglas en catalogo/reemplazar_fotos.py.
+# ---------------------------------------------------------------------------
+_SAL_FOTOS = "catalogo.reemplazar_fotos"
+
+
+@rol_requerido(GERENTE)
+def fotos_reemplazar(request):
+    """GET: subir el zip y ver los últimos cambios. POST con «archivo»: vista
+    previa (no cambia nada). POST con «firma»: aplicar. POST con «accion»
+    deshacer / borrar_anteriores y «lote»: sobre un lote ya aplicado."""
+    from . import reemplazar_fotos as rf
+
+    empresa = empresa_actual(request)
+    if request.method == "POST":
+        accion = request.POST.get("accion")
+        lote = (request.POST.get("lote") or "")[:40]
+        if accion == "deshacer" and lote:
+            n = rf.deshacer(empresa, lote)
+            messages.success(request, f"Listo: {n} producto(s) volvieron a su foto anterior.")
+            return redirect("catalogo:fotos_reemplazar")
+        if accion == "borrar_anteriores" and lote:
+            n = rf.borrar_anteriores(empresa, lote)
+            messages.success(request, f"Listo: se borraron {n} foto(s) anterior(es). Ya no se puede deshacer ese lote.")
+            return redirect("catalogo:fotos_reemplazar")
+        if request.POST.get("firma"):
+            try:
+                filas = signing.loads(request.POST["firma"], salt=_SAL_FOTOS, max_age=3600)
+            except signing.BadSignature:
+                messages.error(request, "La vista previa venció (dura una hora). Subí el zip de nuevo.")
+                return redirect("catalogo:fotos_reemplazar")
+            r = rf.aplicar(empresa, filas, usuario=request.user)
+            if r["cambiadas"]:
+                messages.success(request, f"Listo: se cambiaron {len(r['cambiadas'])} foto(s). Las anteriores se "
+                                          "guardan hasta que las revisés.")
+            for sku, motivo in r["fallaron"]:
+                messages.error(request, f"{sku}: {motivo}")
+            return redirect(f"{request.path}?lote={r['lote']}")
+        archivo = request.FILES.get("archivo")
+        if archivo is None:
+            messages.error(request, "Elegí el .zip con las fotos.")
+            return redirect("catalogo:fotos_reemplazar")
+        rev = rf.revisar(empresa, archivo)
+        return render(request, "catalogo/fotos_reemplazar_revision.html", {
+            "title": "Revisar antes de cambiar las fotos", "rev": rev,
+            "firma": signing.dumps(rf.a_firmar(rev), salt=_SAL_FOTOS),
+        })
+    return render(request, "catalogo/fotos_reemplazar.html", {
+        "title": "Reemplazar fotos por zip", "lotes": rf.lotes(empresa),
+        "abierto": request.GET.get("lote", ""),
+    })

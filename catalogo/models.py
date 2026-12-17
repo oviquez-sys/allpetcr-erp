@@ -674,3 +674,33 @@ class CatalogoMeta(models.Model):
 
     def __str__(self):
         return f"Catálogo de WhatsApp de {self.empresa}"
+
+
+class ReemplazoFoto(models.Model):
+    """Una foto que se cambió con «Reemplazar fotos por zip» (17/12/2026).
+
+    Guarda la ruta ANTERIOR: Oscar pidió no borrarla hasta revisar que la
+    nueva quedó bien. Con ella se puede deshacer el lote, y después de
+    revisarlo, borrar las anteriores. Reglas en catalogo/reemplazar_fotos.py."""
+
+    class Estado(models.TextChoices):
+        APLICADO = "APL", "Aplicado (la anterior se guarda)"
+        DESHECHO = "DES", "Deshecho (volvió la anterior)"
+        LIMPIO = "BOR", "Revisado (la anterior se borró)"
+
+    empresa = models.ForeignKey("core.Empresa", on_delete=models.PROTECT, related_name="reemplazos_foto")
+    lote = models.CharField(max_length=40, db_index=True)
+    producto = models.ForeignKey(Producto, on_delete=models.CASCADE, related_name="reemplazos_foto")
+    anterior = models.CharField(max_length=300, blank=True)
+    nueva = models.CharField(max_length=300)
+    estado = models.CharField(max_length=3, choices=Estado.choices, default=Estado.APLICADO)
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "reemplazo de foto"
+        verbose_name_plural = "reemplazos de foto"
+        ordering = ["-creado_en", "producto__nombre"]
+
+    def __str__(self):
+        return f"{self.lote} · {self.producto.sku}"

@@ -264,6 +264,11 @@ body.dashboard #content-main{display:block}
       <div class="ti i-aju"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M9 12h6M12 9v6"/></svg></div>
       <div><div class="th">Ajustes de inventario</div><div class="td">Corregir cuántas hay de un producto, cambiar sus datos, su precio o su foto.</div></div>
     </a>
+    {% comment %} Reemplazar fotos por zip (17/12/2026, catalogo/reemplazar_fotos.py). {% endcomment %}
+    <a class="ax-tool" href="{% url 'catalogo:fotos_reemplazar' %}">
+      <div class="ti i-aju"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div>
+      <div><div class="th">Reemplazar fotos por zip</div><div class="td">Cambiar la foto de varios productos que ya existen, con vista previa antes de guardar.</div></div>
+    </a>
     <a class="ax-tool" href="{% url 'inventario:abrir' %}">
       <div class="ti i-aju"><svg viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.7l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.7l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="M3.3 7 12 12l8.7-5M12 22V12"/></svg></div>
       <div><div class="th">Abrir cajas en unidades</div><div class="td">Abrir una caja (de sobres, latas…) para vender sus unidades sueltas.</div></div>
