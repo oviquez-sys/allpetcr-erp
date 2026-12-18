@@ -28,6 +28,8 @@ details.rf-lote>summary::-webkit-details-marker{display:none}
 .rf-est{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:99px;margin-top:6px}
 .rf-est.APL{background:#e6f4ea;color:#1c7a36}.rf-est.DES{background:#f0f0f3;color:#6e6e73}.rf-est.BOR{background:#eef4ff;color:#0B3161}
 .rf-acc{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.rf-uno{display:inline;margin-left:6px}
+.rf-uno button{background:none;border:none;padding:2px 0;color:#b5231a;font-size:12.5px;font-weight:600;cursor:pointer}
 .vacio{color:#6e6e73;font-size:14px}
 </style>{% endblock %}
 
@@ -63,15 +65,19 @@ details.rf-lote>summary::-webkit-details-marker{display:none}
             <div><img src="{{ r.url_nueva }}" alt="" loading="lazy">Nueva</div>
           </div>
           <span class="rf-est {{ r.estado }}">{{ r.get_estado_display }}</span>
+          {% if r.estado == 'APL' %}
+          <form method="post" class="rf-uno">{% csrf_token %}<input type="hidden" name="lote" value="{{ l.lote }}"><input type="hidden" name="accion" value="deshacer_uno"><input type="hidden" name="producto" value="{{ r.producto_id }}">
+            <button type="submit" onclick="return confirm('¿Dejarle a {{ r.producto.nombre|escapejs }} la foto anterior?')">↩ Dejar la anterior</button></form>
+          {% endif %}
         </div>
         {% endfor %}
       </div>
       {% if l.aplicadas %}
       <div class="rf-acc">
         <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ l.lote }}"><input type="hidden" name="accion" value="borrar_anteriores">
-          <button class="rf-btn" type="submit" onclick="return confirm('¿Ya revisaste que las fotos nuevas quedaron bien? Se borran las anteriores y ya no se puede deshacer.')">✓ Quedaron bien: borrar las fotos anteriores</button></form>
+          <button class="rf-btn" type="submit" onclick="return confirm('¿Ya revisaste que las fotos nuevas quedaron bien? Se borran las anteriores y ya no se puede deshacer.')">✓ Las que quedan con foto nueva están bien: borrar sus fotos anteriores</button></form>
         <form method="post">{% csrf_token %}<input type="hidden" name="lote" value="{{ l.lote }}"><input type="hidden" name="accion" value="deshacer">
-          <button class="rf-btn rojo" type="submit" onclick="return confirm('¿Volver a poner la foto anterior a estos productos?')">↩ Deshacer: volver a las fotos anteriores</button></form>
+          <button class="rf-btn rojo" type="submit" onclick="return confirm('¿Volver a poner la foto anterior a TODOS los productos de este cambio?')">↩ Deshacer todo: volver a las fotos anteriores</button></form>
       </div>
       {% endif %}
     </details>

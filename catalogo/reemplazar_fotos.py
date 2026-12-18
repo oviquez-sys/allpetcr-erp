@@ -208,12 +208,16 @@ def lotes(empresa, cuantos=10) -> list[dict]:
 
 
 @transaction.atomic
-def deshacer(empresa, lote) -> int:
+def deshacer(empresa, lote, producto_id=None) -> int:
     """Vuelve la foto anterior a los productos del lote que todavía tienen la
-    nueva (si a alguno le pusieron otra después, se respeta)."""
+    nueva (si a alguno le pusieron otra después, se respeta). Con producto_id,
+    solo a ese producto («Dejar la anterior» en una sola foto)."""
     n = 0
-    for r in ReemplazoFoto.objects.select_for_update().filter(empresa=empresa, lote=lote,
-                                                              estado=ReemplazoFoto.Estado.APLICADO):
+    filas = ReemplazoFoto.objects.select_for_update().filter(empresa=empresa, lote=lote,
+                                                             estado=ReemplazoFoto.Estado.APLICADO)
+    if producto_id is not None:
+        filas = filas.filter(producto_id=producto_id)
+    for r in filas:
         p = r.producto
         if p.imagen == r.nueva:
             p.imagen = r.anterior
@@ -244,4 +248,24 @@ def borrar_anteriores(empresa, lote) -> int:
 
 def a_firmar(rev: Revision) -> list[dict]:
     return [f.a_dict() for f in rev.cambian]
+
+
+def solo_elegidas(filas: list[dict], elegidas) -> tuple[list[dict], list[dict]]:
+    """Separa las filas firmadas en (las que se cambian, las que se dejan como
+    están) según los producto_id que quedaron marcados en la vista previa."""
+    ids = {str(x) for x in elegidas}
+    usar = [f for f in filas if str(f.get("producto_id")) in ids]
+    dejar = [f for f in filas if str(f.get("producto_id")) not in ids]
+    return usar, dejar
+
+
+def soltar_pendientes(filas: list[dict]) -> None:
+    """Borra ya las fotos en espera que no se van a usar (si no, se borran
+    solas a las 2 horas)."""
+    for f in filas:
+        if f.get("pendiente"):
+            try:
+                default_storage.delete(f["pendiente"])
+            except Exception:  # noqa: BLE001 — una foto en espera que queda no daña nada
+                pass
 

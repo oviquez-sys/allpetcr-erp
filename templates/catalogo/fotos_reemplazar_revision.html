@@ -29,6 +29,20 @@ body{background-color:#f5f5f7 !important}
 .rf-mal li b{color:#b5231a}
 .rf-barra{position:sticky;bottom:0;background:rgba(245,245,247,.95);backdrop-filter:blur(8px);padding:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .rf-btn{display:inline-flex;align-items:center;justify-content:center;padding:12px 20px;border:none;border-radius:12px;background:#0B3161;color:#fff !important;font-size:15px;font-weight:600;cursor:pointer;text-decoration:none}
+.rf-btn:disabled{opacity:.45;cursor:default}
+/* Escoger cuál se queda (18/12/2026): tocar la tarjeta alterna entre la nueva y la de hoy. */
+.rf-it{cursor:pointer;position:relative;transition:border-color .15s,box-shadow .15s}
+.rf-it input{position:absolute;opacity:0;pointer-events:none}
+.rf-it .eleccion{display:block;margin-top:8px;font-size:13px;font-weight:700;text-align:center;padding:6px;border-radius:9px;background:#e6f4ea;color:#1c7a36}
+.rf-it .eleccion .hoy{display:none}
+.rf-it.queda{border-color:#ececf0;background:#fafafa}
+.rf-it.queda .eleccion{background:#f0f0f3;color:#3a3a3c}
+.rf-it.queda .eleccion .nue{display:none}.rf-it.queda .eleccion .hoy{display:inline}
+.rf-it.queda .rf-par .nueva img{border-color:#f0f0f2;opacity:.35}
+.rf-it:not(.queda) .rf-par > div:first-child img{opacity:.55}
+.rf-it:not(.queda){border-color:#34a853;box-shadow:0 0 0 1px #34a853}
+.rf-todas{font-size:13.5px;margin:-4px 0 10px;color:#6e6e73}
+.rf-todas a{color:#0B3161;font-weight:600;cursor:pointer;margin-left:10px}
 </style>{% endblock %}
 
 {% block content_title %}{% endblock %}
@@ -54,24 +68,48 @@ body{background-color:#f5f5f7 !important}
   {% endif %}
 
   {% if rev.cambian %}
-  <div class="rf-card"><h3 class="rf-h">Se van a cambiar</h3>
+  <form method="post" action="{% url 'catalogo:fotos_reemplazar' %}" id="rf-form">
+  {% csrf_token %}<input type="hidden" name="firma" value="{{ firma }}"><input type="hidden" name="elegir" value="1">
+  <div class="rf-card"><h3 class="rf-h">Escogé cuál foto se queda</h3>
+    <div class="rf-todas">Tocá cada producto para escoger: <b>verde</b> = se pone la nueva, <b>gris</b> = se queda la de hoy.
+      <a data-todas="1">Usar todas las nuevas</a><a data-todas="0">Dejar todas las de hoy</a></div>
     <div class="rf-grid">
     {% for f in rev.cambian %}
-      <div class="rf-it">
+      <label class="rf-it">
+        <input type="checkbox" name="usar" value="{{ f.producto_id }}" checked>
         <div class="n">{{ f.nombre }}<small>{{ f.sku }}</small></div>
         <div class="rf-par">
           <div>{% if f.actual %}<img src="{{ f.actual }}" alt="" loading="lazy">{% else %}<span class="vacia">sin foto</span>{% endif %}Hoy</div>
           <div class="nueva"><img src="{{ f.nueva }}" alt="" loading="lazy">Nueva</div>
         </div>
-      </div>
+        <span class="eleccion"><span class="nue">✓ Poner la nueva</span><span class="hoy">Se queda la de hoy</span></span>
+      </label>
     {% endfor %}
     </div>
   </div>
-  <form method="post" action="{% url 'catalogo:fotos_reemplazar' %}" class="rf-barra">
-    {% csrf_token %}<input type="hidden" name="firma" value="{{ firma }}">
-    <button class="rf-btn" type="submit">Cambiar {{ rev.cambian|length }} foto{{ rev.cambian|length|pluralize }}</button>
+  <div class="rf-barra">
+    <button class="rf-btn" type="submit" id="rf-ok">Cambiar {{ rev.cambian|length }} foto{{ rev.cambian|length|pluralize }}</button>
+    <span id="rf-quedan" style="color:#6e6e73;font-size:14px"></span>
     <a href="{% url 'catalogo:fotos_reemplazar' %}" style="color:#6e6e73">Cancelar, no cambiar nada</a>
+  </div>
   </form>
+  <script>
+  (function(){
+    var f=document.getElementById('rf-form'); if(!f) return;
+    var cajas=f.querySelectorAll('input[name=usar]'), ok=document.getElementById('rf-ok'), q=document.getElementById('rf-quedan');
+    function pintar(){
+      var n=0; cajas.forEach(function(c){ c.closest('.rf-it').classList.toggle('queda',!c.checked); if(c.checked) n++; });
+      var dejan=cajas.length-n;
+      ok.textContent = n ? 'Cambiar '+n+' foto'+(n==1?'':'s') : 'Marcá al menos una foto nueva';
+      ok.disabled = !n;
+      q.textContent = dejan ? dejan+' se queda'+(dejan==1?'':'n')+' con la foto de hoy' : '';
+    }
+    cajas.forEach(function(c){ c.addEventListener('change',pintar); });
+    f.querySelectorAll('[data-todas]').forEach(function(a){ a.addEventListener('click',function(){
+      var v=a.getAttribute('data-todas')=='1'; cajas.forEach(function(c){ c.checked=v; }); pintar(); }); });
+    pintar();
+  })();
+  </script>
   {% else %}
   <p><a class="rf-btn" href="{% url 'catalogo:fotos_reemplazar' %}">Volver</a></p>
   {% endif %}

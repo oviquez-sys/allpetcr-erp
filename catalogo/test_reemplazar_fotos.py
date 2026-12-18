@@ -103,3 +103,43 @@ class ReemplazarFotos(TestCase):
     def test_un_archivo_que_no_es_imagen_no_se_usa(self):
         rev = self._subir({"GOS-980.webp": b"no soy una foto"}).context["rev"]
         self.assertEqual(rev.cambian, [])
+
+    def test_en_la_vista_previa_se_escoge_cual_se_queda(self):
+        vieja_otro = default_storage.save("productos/AFD-1.png", ContentFile(_webp("yellow")))
+        self.otro.imagen = vieja_otro
+        self.otro.save()
+        r = self._subir({"GOS-980.webp": _webp("blue"), "AFD-1.webp": _webp("green")})
+        self.assertContains(r, "Escogé cuál foto se queda")
+        # Solo se marca GOS-980: AFD-1 se queda con la de hoy.
+        self.client.post(self.url, {"firma": r.context["firma"], "elegir": "1", "usar": [str(self.p.pk)]})
+        self.p.refresh_from_db()
+        self.otro.refresh_from_db()
+        self.assertNotEqual(self.p.imagen, self.vieja)
+        self.assertEqual(self.otro.imagen, vieja_otro)
+        self.assertEqual(list(ReemplazoFoto.objects.values_list("producto__sku", flat=True)), ["GOS-980"])
+
+    def test_sin_marcar_ninguna_no_cambia_nada(self):
+        r = self._subir({"GOS-980.webp": _webp("blue")})
+        self.client.post(self.url, {"firma": r.context["firma"], "elegir": "1"})
+        self.p.refresh_from_db()
+        self.assertEqual(self.p.imagen, self.vieja)
+        self.assertFalse(ReemplazoFoto.objects.exists())
+
+    def test_dejar_la_anterior_en_un_solo_producto(self):
+        vieja_otro = default_storage.save("productos/AFD-1.png", ContentFile(_webp("yellow")))
+        self.otro.imagen = vieja_otro
+        self.otro.save()
+        r = self._subir({"GOS-980.webp": _webp("blue"), "AFD-1.webp": _webp("green")})
+        self.client.post(self.url, {"firma": r.context["firma"]})
+        lote = ReemplazoFoto.objects.first().lote
+        self.assertContains(self.client.get(self.url), "Dejar la anterior")
+        self.client.post(self.url, {"accion": "deshacer_uno", "lote": lote, "producto": str(self.otro.pk)})
+        self.p.refresh_from_db()
+        self.otro.refresh_from_db()
+        self.assertEqual(self.otro.imagen, vieja_otro)                              # volvió
+        self.assertNotEqual(self.p.imagen, self.vieja)                              # sigue la nueva
+        self.assertEqual(ReemplazoFoto.objects.get(producto=self.otro).estado, ReemplazoFoto.Estado.DESHECHO)
+        # «Borrar anteriores» ya no toca la del que volvió.
+        self.client.post(self.url, {"accion": "borrar_anteriores", "lote": lote})
+        self.assertTrue(default_storage.exists(vieja_otro))
+        self.assertFalse(default_storage.exists(self.vieja))

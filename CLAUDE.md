@@ -1061,6 +1061,12 @@ pone foto a los nuevos). Docstring de `catalogo/reemplazar_fotos.py` = reglas.
   0020) guarda anterior y nueva por lote `FOT-…`. «Deshacer» vuelve la
   anterior; «Quedaron bien: borrar las fotos anteriores» las borra (nunca una
   que use otro producto).
+- Escoger cuál se queda (18/12/2026, pedido de Oscar): en la vista previa
+  cada producto se toca para alternar verde (poner la nueva) / gris (se queda
+  la de hoy); se envía `elegir=1` + `usar=<producto_id>` y solo esos se
+  cambian (`solo_elegidas`); las fotos en espera no usadas se borran ya. En
+  «Últimos cambios», «↩ Dejar la anterior» por producto (`accion=deshacer_uno`)
+  vuelve solo esa; «Deshacer todo» y «borrar las anteriores» siguen por lote.
 - Pruebas: `catalogo/test_reemplazar_fotos.py`.
 
 ## Bancos, pagos a proveedores y «La plata» (16/12/2026)

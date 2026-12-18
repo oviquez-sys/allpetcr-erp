@@ -265,6 +265,13 @@ def fotos_reemplazar(request):
             n = rf.deshacer(empresa, lote)
             messages.success(request, f"Listo: {n} producto(s) volvieron a su foto anterior.")
             return redirect("catalogo:fotos_reemplazar")
+        if accion == "deshacer_uno" and lote and (request.POST.get("producto") or "").isdigit():
+            n = rf.deshacer(empresa, lote, producto_id=int(request.POST["producto"]))
+            if n:
+                messages.success(request, "Listo: ese producto volvió a su foto anterior.")
+            else:
+                messages.info(request, "Ese producto ya no tenía la foto nueva: no se cambió nada.")
+            return redirect(f"{request.path}?lote={lote}")
         if accion == "borrar_anteriores" and lote:
             n = rf.borrar_anteriores(empresa, lote)
             messages.success(request, f"Listo: se borraron {n} foto(s) anterior(es). Ya no se puede deshacer ese lote.")
@@ -275,6 +282,14 @@ def fotos_reemplazar(request):
             except signing.BadSignature:
                 messages.error(request, "La vista previa venció (dura una hora). Subí el zip de nuevo.")
                 return redirect("catalogo:fotos_reemplazar")
+            if request.POST.get("elegir"):                   # la vista previa deja escoger cuáles
+                filas, dejar = rf.solo_elegidas(filas, request.POST.getlist("usar"))
+                rf.soltar_pendientes(dejar)
+                if not filas:
+                    messages.info(request, "No marcaste ninguna foto nueva: todos los productos se quedan con la de hoy.")
+                    return redirect("catalogo:fotos_reemplazar")
+                if dejar:
+                    messages.success(request, f"{len(dejar)} producto(s) se quedaron con la foto de hoy, como escogiste.")
             r = rf.aplicar(empresa, filas, usuario=request.user)
             if r["cambiadas"]:
                 messages.success(request, f"Listo: se cambiaron {len(r['cambiadas'])} foto(s). Las anteriores se "
